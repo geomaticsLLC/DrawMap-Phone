@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5f5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>DrawMap Phone</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css?v=1">
+</head>
+<body>
+  <div id="toolbar" role="toolbar" aria-label="Map tools">
+   <div class="tbrow" id="mainRow">
+    <span class="menuWrap">
+      <button id="btnMenu" class="icon" aria-haspopup="menu" aria-expanded="false" aria-label="More tools" title="More tools">&#9776;</button>
+      <div id="mainMenu" class="dropMenu" role="menu" hidden>
+        <button id="btnZoomWindow" class="toggle" aria-pressed="false" title="Zoom to a box: drag a box over the area to show" disabled>Zoom to a box</button>
+        <button id="btnPrev" title="Show the previous map view again" disabled>&#9664; Previous view</button>
+        <button id="btnNext" title="Go forward again to the view shown before Previous view" disabled>Next view &#9654;</button>
+        <hr>
+        <button id="btnOpen" title="Open the folder with DrawMap_LinesAndPoints.cfg and the Shape files (computers only)">Open Folder&hellip;</button>
+        <button id="btnHelp">How to use DrawMap Phone</button>
+        <button id="btnDrag" class="toggle" aria-pressed="false" hidden disabled>Drag</button>
+      </div>
+    </span>
+    <button id="btnFull" title="Show the whole map again" disabled>Full</button>
+    <button id="btnZoomIn" class="icon" aria-label="Zoom in" title="Zoom in (or pinch, or double-tap the map)" disabled>&#xFF0B;</button>
+    <button id="btnZoomOut" class="icon" aria-label="Zoom out" title="Zoom out (or pinch)" disabled>&#xFF0D;</button>
+    <button id="btnId" class="toggle id" aria-pressed="false" title="Identify: then tap near a symbol to see its record" disabled>ID</button>
+    <button id="btnMeasure" class="icon toggle" aria-pressed="false" aria-label="Measure distance" title="Measure distances: tap successive points, then Done" disabled>&#128207;</button>
+    <span class="bmWrap">
+      <button id="btnBookmarks" aria-haspopup="menu" aria-expanded="false" title="Saved map views: pick one to zoom to it, or New&hellip; to save this view" disabled>Bookmarks</button>
+      <div id="bmMenu" class="dropMenu" role="menu" hidden><!-- Filled by app.js. --></div>
+    </span>
+    <button id="btnFind" class="icon toggle" aria-pressed="false" aria-label="Find" title="Find a street or an intersection" disabled>&#128269;</button>
+   </div>
+   <div class="tbrow" id="topRow" hidden>
+    <span id="lookupGroup" hidden><!-- One Find box per layer with LOOKUP_FIELDS (app.js). --></span>
+    <span class="sep" id="bmSep" hidden></span>
+   </div>
+  </div>
+
+  <div id="mapArea">
+    <canvas id="map" tabindex="0" aria-label="Map"></canvas>
+    <div id="zoomLabel" aria-live="polite" title="Map scale: 1x shows the whole map frame"></div>
+    <div id="prompt" hidden></div>
+    <button id="measureDone" hidden>Done</button>
+    <textarea id="measureBox" readonly hidden tabindex="-1"></textarea>
+
+    <div id="startPanel">
+      <h1>DrawMap Phone</h1>
+      <p>DrawMap for phones and tablets: drag the map with one finger, pinch to zoom, double-tap to zoom in.</p>
+      <p><button id="btnSample" class="big">Show the Maine map</button><br>
+         <span class="note">Maine E911 roads, road intersections, town boundaries and parcels.  About 70 MB is
+         downloaded, so Wi-Fi is better than a cellular connection.</span></p>
+      <p id="reopenRow" hidden><button id="btnReopen" class="big"></button></p>
+      <p class="note">On a computer you can also open your own folder of Shape files with
+         <b>DrawMap_LinesAndPoints.cfg</b>: <button id="btnStartOpen">Open Folder&hellip;</button>
+         Phones cannot open folders.</p>
+      <p class="note" id="browserNote" hidden>This browser cannot remember the folder, so you will
+         choose it each time.</p>
+      <input id="folderInput" type="file" webkitdirectory multiple hidden>
+    </div>
+  </div>
+
+  <div id="statusbar">
+    <span id="statusText">Tap Show the Maine map to start.</span>
+    <progress id="progress" max="100" value="0" hidden></progress>
+    <span id="coordText"></span>
+  </div>
+
+  <dialog id="recordDlg">
+    <form method="dialog">
+      <h2 id="recordTitle"></h2>
+      <div id="recordInfo"></div>
+      <div class="tableWrap"><table id="recordTable"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody></tbody></table></div>
+      <div class="buttons"><button type="button" id="recordCopy">Copy</button><button value="close" autofocus>Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="msgDlg">
+    <form method="dialog">
+      <h2 id="msgTitle"></h2>
+      <pre id="msgText"></pre>
+      <div class="buttons"><button value="ok" autofocus>OK</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="lookupDlg">
+    <form method="dialog">
+      <h2 id="lookupTitle"></h2>
+      <div class="tableWrap"><table id="lookupTable"><thead><tr></tr></thead><tbody></tbody></table></div>
+      <div id="lookupNote" class="note"></div>
+      <div class="buttons"><button value="cancel">Cancel</button><button value="ok" id="lookupOk">Zoom To</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="bmDlg">
+    <form method="dialog">
+      <h2>New Bookmark</h2>
+      <p><label for="bmName">Name for the map view now on the screen:</label><br>
+         <input id="bmName" maxlength="80" autocomplete="off"></p>
+      <p id="bmNote" class="note"></p>
+      <div class="buttons"><button type="button" id="bmCancel">Cancel</button><button value="ok" id="bmSave">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="cfgDlg">
+    <form method="dialog">
+      <h2>Choose the configuration file</h2>
+      <p>This folder has no DrawMap_LinesAndPoints.cfg or .txt, but has these configuration files:</p>
+      <select id="cfgSelect" size="6"></select>
+      <div class="buttons"><button value="cancel">Cancel</button><button value="ok" id="cfgOk">Open</button></div>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>

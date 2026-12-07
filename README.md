@@ -1,0 +1,46 @@
+# DrawMap Phone
+
+DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMap-Phone/?data=maine
+
+It is the [DrawMap web page](https://github.com/geomaticsLLC/drawmap) made for touch screens. It draws the
+same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find boxes).
+
+## Using it
+
+| To do this | Do this |
+|---|---|
+| Move the map | Drag it with one finger. |
+| Zoom | Pinch with two fingers, double-tap to zoom in, or use **+** and **−**. |
+| Show the whole map | **Full** |
+| See a feature's record | **ID**, then tap near a road or a point. Tap **ID** again to stop. You can still drag the map in ID mode. |
+| Measure distances | **📏**, then tap the points one after another. Tap **Done** to finish. |
+| Save a map view | **Bookmarks** → **New…**. Tap a name to go back to it, or **✕** then **Delete?** to delete it. |
+| Find a street or an intersection | **🔍** shows the Find boxes; tap it again to hide them. |
+| Zoom to an area | **☰** → **Zoom to a box**, then drag a box over the area. |
+| Go back to the last view | **☰** → **Previous view** (and **Next view**). |
+
+Bookmarks are kept in the phone's browser, one list per data set. They are not shared with the
+computer version or with other phones.
+
+## Data
+
+This site has no map data of its own. `?data=maine` reads the files published with the DrawMap web
+page (`drawmap/data/maine/`, listed in its `files.json`), so both sites always show the same data:
+update the data there only. The phone downloads the .shp and .shx files (about 70 MB for Maine), so
+Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece at a time.
+
+Phones cannot open folders. On a computer, **☰ → Open Folder…** opens your own folder of Shape files
+as in the DrawMap web page.
+
+## Testing on this computer
+
+```
+powershell -ExecutionPolicy Bypass -File tools\devserver.ps1 -Port 8768
+```
+
+Then open http://localhost:8768/?data=maine. The test server serves the sample data from
+`..\DrawMapWeb\data` at `/drawmap/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
+on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
+
+After changing a .js or .css file, run `tools\set-version.ps1 <n>` with a new number so phones load the
+new files instead of the old ones.
