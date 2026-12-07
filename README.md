@@ -12,12 +12,16 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Move the map | Drag it with one finger. |
 | Zoom | Pinch with two fingers, double-tap to zoom in, or use **+** and **−**. |
 | Show the whole map | **Full** |
+| Zoom to an area | **Box**, then drag a box over the area. |
+| Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | See a feature's record | **ID**, then tap near a road or a point. Tap **ID** again to stop. You can still drag the map in ID mode. |
-| Measure distances | **📏**, then tap the points one after another. Tap **Done** to finish. |
+| Measure distances | **📏 Measure**, then tap the points one after another. Tap **Done** to finish. |
 | Save a map view | **Bookmarks** → **New…**. Tap a name to go back to it, or **✕** then **Delete?** to delete it. |
-| Find a street or an intersection | **🔍** shows the Find boxes; tap it again to hide them. |
-| Zoom to an area | **☰** → **Zoom to a box**, then drag a box over the area. |
-| Go back to the last view | **☰** → **Previous view** (and **Next view**). |
+| Find a street or an intersection | **🔍 Find** shows the Find boxes in a third row; tap it again to hide them. |
+| Open a folder (computers), help | **☰** |
+
+The toolbar has two rows of buttons: the map view (Full, +, −, Box, Prev, Next) and the tools
+(ID, Measure, Bookmarks, Find, ☰).
 
 Bookmarks are kept in the phone's browser, one list per data set. They are not shared with the
 computer version or with other phones.

@@ -8,9 +8,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=1';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=1';
-import { geodeticDistance } from './geo.js?v=1';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=2';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=2';
+import { geodeticDistance } from './geo.js?v=2';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -32,12 +32,14 @@ const HELP_TEXT =
   'Move the map: drag it with one finger.\n' +
   'Zoom: pinch with two fingers, double-tap to zoom in, or use + and −.\n' +
   'Full: shows the whole map again.\n' +
+  'Box: drag a box over the area to zoom to it.\n' +
+  '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   'ID: then tap near a road or a point to see its record.  Tap ID again to stop.\n' +
-  '📏 (Measure): tap the points one after another; the distances are listed.  Tap Done to finish.\n' +
+  'Measure: tap the points one after another; the distances are listed.  Tap Done to finish.\n' +
   'Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
   'Bookmarks are kept in this browser on this phone.\n' +
-  '🔍 (Find): shows the street and intersection Find boxes.\n' +
-  '☰: Zoom to a box (drag a box over the area), Previous view and Next view.';
+  'Find: shows the street and intersection Find boxes.\n' +
+  '☰: Open Folder (computers only) and this help.';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('map');
@@ -55,7 +57,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=1', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=2', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1304,7 +1306,7 @@ ui.measureDone.onclick = () => setMeasureMode(false);
 ui.find.onclick = () => setFindRow(ui.topRow.hidden);
 $('btnHelp').onclick = () => showMessage('How to use DrawMap Phone', HELP_TEXT);
 
-// ☰: the tools that do not fit on a phone's toolbar.  Choosing one closes the menu.
+// ☰: Open Folder and the help.  Choosing one closes the menu.
 function closeMainMenu() {
   ui.mainMenu.hidden = true;
   ui.menu.setAttribute('aria-expanded', 'false');
@@ -1484,7 +1486,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=1');
+    const m = await import('./testhooks.js?v=2');
     m.install({ openFolder, request, getState, setView, invalidate });
     return;
   }

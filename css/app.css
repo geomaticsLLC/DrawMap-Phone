@@ -54,7 +54,7 @@ body {
 }
 .dropMenu[hidden] { display: none; }
 #bmMenu { right: 0; }
-#mainMenu { left: 0; }
+#mainMenu { right: 0; }
 .menuWrap { position: relative; display: inline-block; }
 #toolbar #mainMenu button { display: block; width: 100%; text-align: left; padding: 10px 14px; border-radius: 0; }
 #toolbar #mainMenu button[hidden] { display: none; }
@@ -202,6 +202,11 @@ body {
 #toolbar button:hover:not(:disabled) { background: transparent; border-color: transparent; }   /* No hover on a phone. */
 #toolbar button:active:not(:disabled) { background: #e3eefa; }
 #toolbar button.toggle[aria-pressed="true"] { background: #cce4f7; border-color: #3b84d6; }
+/* The button rows: the buttons share the width of the screen, so every row lines up edge to edge. */
+#toolbar .btnRow { flex-wrap: nowrap; }
+#toolbar .btnRow > button, #toolbar .btnRow > span { flex: 1 1 auto; }
+#toolbar .btnRow > span > button { width: 100%; }
+#toolbar .btnRow > .menuWrap { flex: 0 0 auto; }
 #toolbar #bmMenu .bmName, #toolbar #bmMenu .bmNew { padding: 10px 14px; font-size: 15px; }
 #toolbar #bmMenu .bmDel { padding: 10px 12px; }
 .dropMenu { min-width: 240px; max-width: calc(100vw - 16px); }
