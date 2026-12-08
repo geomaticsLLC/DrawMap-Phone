@@ -8,9 +8,9 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=3';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=3';
-import { geodeticDistance } from './geo.js?v=3';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=4';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=4';
+import { geodeticDistance } from './geo.js?v=4';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -35,11 +35,14 @@ const HELP_TEXT =
   'Box: drag a box over the area to zoom to it.\n' +
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   'ID: then tap near a road or a point to see its record.  Tap ID again to stop.\n' +
-  'Measure: tap the points one after another; the distances are listed.  Tap Done to finish.\n' +
-  'Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
+  'Tools ▾ opens a list:\n' +
+  '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
+  '  Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed.  ' +
+  'Tap Done to finish; ✕ removes the route.  The road network (about 31 MB) is downloaded the first time.\n' +
+  '  Measure: tap the points one after another; the distances are listed.  Tap Done to finish.\n' +
+  '  Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
   'Bookmarks are kept in this browser on this phone.\n' +
-  'Find: shows the street and intersection Find boxes.\n' +
-  '☰: Open Folder (computers only) and this help.';
+  '  Open Folder (computers only), and this help.';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('map');
@@ -49,15 +52,15 @@ const ui = {
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), measure: $('btnMeasure'), open: $('btnOpen'), zoomLabel: $('zoomLabel'),
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'),
-  lookupGroup: $('lookupGroup'), topRow: $('topRow'), bmSep: $('bmSep'),
-  menu: $('btnMenu'), mainMenu: $('mainMenu'), find: $('btnFind'), measureDone: $('measureDone'),
+  tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'),
+  route: $('btnRoute'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=3', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=4', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -106,7 +109,14 @@ let renderBusy = false, renderingView = null, failedView = null;
 let idMode = false, idBusy = false;
 let measureMode = false, measurePoints = [], measureTotalFeet = 0;
 let dragMode = false;
-let lookups = [];                                         // Find boxes: [{layerIndex, label, fields, search, built, box}].
+let lookups = [];                                         // Find items: [{layerIndex, label, fields, search, built, lastText}].
+// Route tool: the road network is loaded by its own worker (routeworker.js) the first time Route
+// is chosen (it is a large download for a phone).
+let routeMode = false, routeReady = false, routeBusy = false;
+let routeLoading = null;              // Promise while the road network is being loaded.
+let routeStart = null;                // Snapped start point {lat, lon} while waiting for the end point.
+let routeInfo = null;                 // The route shown (see route() in routeworker.js), or null.
+let routeLoadId = 0;                  // Stops an older folder's network from being used.
 let found = null;                                         // Features found with the lookup box (highlighted).
 let loadStatus = '';                                      // Status bar text after loading.
 let zoomWindowMode = false, zoomCornerSet = false, zoomCorner = null, zoomMouse = { x: 0, y: 0 };
@@ -187,6 +197,12 @@ async function openFolder(folder) {
       lc.files = found;
     }
   }
+  // Route tool: the road network file is found by name, like the layers.  Missing is not an
+  // error: Route then says how to make it.
+  if (c.routing) {
+    const g = await findShapeFile(folder, c.routing.graphName, cache);
+    c.routing.desc = g ? g.shp : null;
+  }
   if (c.errors.length > 0) {
     setStatus('Configuration problems - see message.');
     showMessage('DrawMap - configuration', `Problems in ${folder.name}/${name}:\n` + c.errors.map((s) => '  - ' + s).join('\n'));
@@ -235,6 +251,7 @@ async function loadLayers(c) {
   setStatus(loadStatus);
   loadLayerVisibility();
   setupLookup();
+  setupRouting(c);
   showFullExtent();
   restoreLastView();
 }
@@ -244,13 +261,19 @@ function resetMap() {
   setMeasureMode(false);
   setZoomWindowMode(false);
   setDragMode(false);
+  setRouteMode(false);
+  clearRoute();
+  routeReady = false;
+  routeLoading = null;
+  routeLoadId++;
+  ui.route.hidden = true;
+  closeToolsMenu();
+  closeBookmarkMenu();
   data = null;
   highlight = null;
   found = null;
   lookups = [];
-  ui.lookupGroup.hidden = true;
-  setFindRow(false);
-  ui.lookupGroup.replaceChildren();
+  ui.findItems.replaceChildren();
   if (mapImage) mapImage.close();
   mapImage = null;
   mapImageView = null;
@@ -332,8 +355,8 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.bookmarks, ...ui.pans]) b.disabled = !loaded;
-  ui.find.disabled = !(loaded && lookups.length > 0);
+  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.bookmarks, ui.route, ...ui.pans]) b.disabled = !loaded;
+  for (const b of ui.findItems.children) b.disabled = !loaded;
   recordView();
   updateHistoryButtons();
   ui.zoomLabel.textContent = loaded ? zoomText() : '';
@@ -344,14 +367,6 @@ function zoomText() {
   return zoomFactor >= 1
     ? `Zoom: ${Math.round(zoomFactor).toLocaleString()}x`
     : `Zoom: 1/${Math.round(1 / zoomFactor).toLocaleString()}x`;
-}
-
-/** The Find row (the street and intersection Find boxes) under the toolbar, shown with 🔍. */
-function setFindRow(on) {
-  const show = on && lookups.length > 0;
-  ui.topRow.hidden = !show;
-  ui.find.setAttribute('aria-pressed', String(show));
-  if (show) ui.lookupGroup.querySelector('input')?.focus();
 }
 
 function marginPx() { return MARGIN_MM * 96 * dpr / 25.4; }
@@ -451,6 +466,7 @@ function paint() {
   if (found) drawFound();
   if (highlight) drawHighlight();
   drawMeasureLine();
+  drawRoute();
   drawZoomWindow();
   if (!dragging) scheduleSaveLastView();
   const R = furnitureRect();
@@ -606,43 +622,57 @@ function drawFound() {
   }
 }
 
-// ---- Find boxes (LAYERn_LOOKUP_FIELDS) ----
-/** After loading: one Find box per layer with LOOKUP_FIELDS, in LOOKUP_ORDER (indexes are built on first use). */
+// ---- Find (LAYERn_LOOKUP_FIELDS) ----
+/** "Find Street" for the label "Street" (a label that starts with Find is kept). */
+function findItemText(label) {
+  return /^find\b/i.test(label) ? label : 'Find ' + label;
+}
+
+/**
+ * After loading: one "Find <LOOKUP_LABEL>" item at the top of the Tools list per layer with
+ * LOOKUP_FIELDS, in LOOKUP_ORDER.  It asks for the name, then lists the matches (indexes are built
+ * on first use).
+ */
 function setupLookup() {
   found = null;
-  ui.lookupGroup.replaceChildren();
+  ui.findItems.replaceChildren();
   lookups = cfg.layers
     .map((lc, layerIndex) => ({ lc, layerIndex }))
     .filter((x) => x.lc.lookupFields.length > 0)
     .sort((a, b) => a.lc.lookupOrder - b.lc.lookupOrder || a.layerIndex - b.layerIndex)
     .map(({ lc, layerIndex }) => ({
-      layerIndex, label: lc.lookupLabel, fields: lc.lookupFields, search: lc.lookupSearch, sort: lc.lookupSort, built: null, box: null,
+      layerIndex, label: lc.lookupLabel, fields: lc.lookupFields, search: lc.lookupSearch, sort: lc.lookupSort, built: null, lastText: '',
     }));
-  lookups.forEach((lk, k) => {
-    if (k > 0) ui.lookupGroup.append(Object.assign(document.createElement('span'), { className: 'sep' }));
-    const id = `lookupBox${k}`;
-    const label = Object.assign(document.createElement('label'), { htmlFor: id, textContent: lk.label + ':' });
-    const box = Object.assign(document.createElement('input'), {
-      id, type: 'search', autocomplete: 'off', className: lk.search.length > 1 ? 'wide' : '',   // NAME & NAME needs room
-      placeholder: lk.search.length > 1 ? 'a name, or NAME & NAME' : 'type a name, press Enter',
-      title: lk.search.length > 1
-        ? `Searches ${lk.search.join(' and ')}.  Type one name, or two separated by & for where they meet.`
-        : `Searches ${lk.search[0]}.  Type a name (or part of one) and press Enter.`,
-    });
+  for (const lk of lookups) {
     const btn = Object.assign(document.createElement('button'), {
-      textContent: 'Find', title: 'List the matches and zoom to the one picked',
+      className: 'menuItem', type: 'button', textContent: findItemText(lk.label) + '…', disabled: !data,
     });
-    box.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); runLookup(lk); }
-      e.stopPropagation();                  // Typing here is not a map shortcut (Esc clears the box).
-    });
-    btn.onclick = () => runLookup(lk);
-    lk.box = box;
-    ui.lookupGroup.append(label, box, btn);
-  });
-  ui.lookupGroup.hidden = lookups.length === 0;
-  ui.bmSep.hidden = true;
-  setFindRow(false);                  // The Find boxes are shown with the 🔍 button.
+    btn.setAttribute('role', 'menuitem');
+    btn.onclick = () => { closeToolsMenu(); askLookup(lk); };
+    ui.findItems.append(btn);
+  }
+}
+
+/** Find Street, Find Intersection ...: ask for the name, then find it. */
+function askLookup(lk) {
+  if (!data) return;
+  const dlg = $('findDlg'), input = $('findText');
+  $('findTitle').textContent = findItemText(lk.label);
+  $('findHelp').textContent = lk.search.length > 1
+    ? `Type one name, or two names separated by & to find where they meet (for example MAIN ST & ELM).\nSearches ${lk.search.join(' and ')}.`
+    : `Type a name, or part of one.\nSearches ${lk.search[0]}.`;
+  input.value = lk.lastText;
+  input.onkeydown = (e) => e.stopPropagation();       // Typing here is not a map shortcut.
+  $('findCancel').onclick = () => dlg.close('cancel');  // Not a submit button, so Enter finds.
+  dlg.onclose = () => {
+    const text = input.value.trim();
+    if (dlg.returnValue !== 'ok' || !text) return;
+    lk.lastText = text;
+    runLookup(lk, text);
+  };
+  dlg.returnValue = '';
+  dlg.showModal();
+  input.select();
 }
 
 function ensureLookup(lk) {
@@ -660,9 +690,8 @@ function ensureLookup(lk) {
   return lk.built;
 }
 
-async function runLookup(lk) {
-  const text = lk.box.value.trim();
-  if (!data || text.length === 0) return;
+async function runLookup(lk, text) {
+  if (!data || !text) return;
   let res;
   try {
     await ensureLookup(lk);
@@ -970,7 +999,7 @@ function drawLegend(R) {
 // ======================================================================================
 // Modes: ID, Measure Dist, Window and Drag exclude each other.
 function setCursor() {
-  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode);
+  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode);
   canvas.classList.toggle('grab', dragMode);
 }
 
@@ -979,6 +1008,7 @@ function setDragMode(on) {
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
   if (on && zoomWindowMode) setZoomWindowMode(false);
+  if (on && routeMode) setRouteMode(false);
   dragMode = on;
   ui.drag.setAttribute('aria-pressed', String(on));
   setCursor();
@@ -994,6 +1024,7 @@ function setIdMode(on) {
   if (on && dragMode) setDragMode(false);
   if (on && measureMode) setMeasureMode(false);
   if (on && zoomWindowMode) setZoomWindowMode(false);
+  if (on && routeMode) setRouteMode(false);
   idMode = on;
   ui.id.setAttribute('aria-pressed', String(on));
   setCursor();
@@ -1004,9 +1035,10 @@ function setMeasureMode(on) {
   if (on && dragMode) setDragMode(false);
   if (on && idMode) setIdMode(false);
   if (on && zoomWindowMode) setZoomWindowMode(false);
+  if (on && routeMode) setRouteMode(false);
   measureMode = on;
   ui.measure.setAttribute('aria-pressed', String(on));
-  ui.measureDone.hidden = !on;
+  ui.measureDone.hidden = !(measureMode || routeMode);
   measurePoints = [];
   measureTotalFeet = 0;
   ui.measureBox.value = '';
@@ -1020,6 +1052,7 @@ function setZoomWindowMode(on) {
   if (on && dragMode) setDragMode(false);
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
+  if (on && routeMode) setRouteMode(false);
   zoomWindowMode = on;
   zoomCornerSet = false;
   ui.zoomWindow.setAttribute('aria-pressed', String(on));
@@ -1067,6 +1100,238 @@ function zoomWindowClick(button, p, minPx = 3 * dpr) {
     setZoomWindowMode(false);
     setZoom(zoomFactor * ratio);
   }
+}
+
+// ---- Route ----
+// Fastest route between two tapped points on the roads of ROADS_SHAPEFILE, read from the road
+// network file (.rgraph) that the Windows DrawMap builds.  The same search as the Windows DrawMap.
+const ROUTE_PROMPT_1 = 'Route: tap the START point.  Tap Done to finish.';
+const ROUTE_PROMPT_2 = 'Route: now tap the END point.';
+const ROUTE_PROMPT_LOADING = 'Route: downloading the road network (about 31 MB)...';
+const ROUTE_COLOR = 'rgba(0,90,255,0.82)';
+const MAX_SNAP_FEET = 3281;           // 1,000 m, as in routeworker.js.
+
+let routeWorker = null;
+const routePending = new Map();
+let routeNextId = 1;
+function routeRequest(type, payload) {
+  if (!routeWorker) {
+    routeWorker = new Worker(new URL('./routeworker.js?v=4', import.meta.url), { type: 'module' });
+    routeWorker.onmessage = (e) => {
+      const m = e.data, p = routePending.get(m.id);
+      if (!p) return;
+      routePending.delete(m.id);
+      if (m.type.endsWith('Error')) p.reject(new Error(m.message)); else p.resolve(m);
+    };
+    routeWorker.onerror = (e) => {
+      for (const p of routePending.values()) p.reject(new Error(e.message || 'The routing worker failed.'));
+      routePending.clear();
+    };
+  }
+  const id = routeNextId++;
+  return new Promise((resolve, reject) => {
+    routePending.set(id, { resolve, reject });
+    routeWorker.postMessage({ ...payload, type, id });
+  });
+}
+
+/** After loading: Route is in the Tools list when the configuration has ROADS_SHAPEFILE. */
+function setupRouting(c) {
+  ui.route.hidden = !c.routing;
+  ui.route.disabled = !data;
+}
+
+/** Load the road network the first time Route is chosen.  Resolves to true when it is ready. */
+function ensureRouting() {
+  if (routeReady) return Promise.resolve(true);
+  if (routeLoading) return routeLoading;
+  const c = cfg;
+  if (!c || !c.routing) return Promise.resolve(false);
+  if (!c.routing.desc) {
+    showMessage('DrawMap - routing', `Route is not available: the road network file ${c.routing.graphName} was not found in the folder.  ` +
+      'Open the same configuration once in the Windows DrawMap to build it, then put it beside the roads Shape file.');
+    return Promise.resolve(false);
+  }
+  const myLoad = ++routeLoadId;
+  const base = loadStatus;
+  setStatus(base + '   Loading the road network...');
+  routeLoading = routeRequest('load', { desc: c.routing.desc, penaltyFactor: c.routing.penaltyFactor }).then((res) => {
+    if (myLoad !== routeLoadId) return false;
+    routeReady = true;
+    loadStatus = base + `   Routing ready (${(res.ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s).`;
+    if (ui.status.textContent.startsWith(base)) setStatus(loadStatus);
+    return true;
+  }, (err) => {
+    if (myLoad !== routeLoadId) return false;
+    routeLoading = null;                // Try again the next time Route is chosen.
+    setStatus(base);
+    showMessage('DrawMap - routing', 'The road network could not be loaded:\n' + err.message);
+    return false;
+  });
+  return routeLoading;
+}
+
+/** Route chosen in the Tools list: on (loading the network if needed) or off. */
+async function toggleRoute() {
+  if (!data || !cfg.routing) return;
+  if (routeMode) { setRouteMode(false); return; }
+  setRouteMode(true);
+  if (routeReady) return;
+  showPrompt(ROUTE_PROMPT_LOADING);
+  const ok = await ensureRouting();
+  if (!routeMode) return;
+  if (ok) showPrompt(routeStart ? ROUTE_PROMPT_2 : ROUTE_PROMPT_1);
+  else setRouteMode(false);
+}
+
+function setRouteMode(on) {
+  if (on && dragMode) setDragMode(false);
+  if (on && idMode) setIdMode(false);
+  if (on && measureMode) setMeasureMode(false);
+  if (on && zoomWindowMode) setZoomWindowMode(false);
+  routeMode = on;
+  routeStart = null;
+  ui.route.setAttribute('aria-pressed', String(on));
+  ui.measureDone.hidden = !(measureMode || routeMode);
+  showPrompt(on ? ROUTE_PROMPT_1 : '');
+  setCursor();
+  positionRouteBox();
+  invalidate();
+}
+
+function clearRoute() {
+  routeInfo = null;
+  routeStart = null;
+  ui.routeText.textContent = '';
+  ui.routeBox.hidden = true;
+  invalidate();
+}
+
+function positionRouteBox() {
+  ui.routeBox.style.top = (ui.prompt.hidden ? 8 : ui.prompt.offsetTop + ui.prompt.offsetHeight + 8) + 'px';
+}
+
+async function routeClick(p) {
+  if (!routeReady || routeBusy || mapScale <= 0) return;
+  const clicked = screenToLatLon(p);
+  routeBusy = true;
+  try {
+    if (!routeStart) {
+      const s = (await routeRequest('snap', clicked)).point;
+      if (!routeMode) return;
+      if (!s) {
+        showPrompt(`Route: no drivable road within ${MAX_SNAP_FEET.toLocaleString()} ft of that point.  Tap the START point again.`);
+        return;
+      }
+      routeStart = s;
+      routeInfo = null;
+      ui.routeBox.hidden = true;
+      showPrompt(ROUTE_PROMPT_2);
+      invalidate();
+      return;
+    }
+    const info = (await routeRequest('route', { from: routeStart, to: clicked })).info;
+    if (!routeMode) return;
+    routeStart = null;
+    showPrompt(ROUTE_PROMPT_1);
+    if (info.snapFailed) {
+      showPrompt('Route: ' + info.message + '  Tap the START point again.');
+      invalidate();
+      return;
+    }
+    routeInfo = info;
+    showRouteText(info);
+    if (info.found) fitRoute(info);
+    invalidate();
+  } catch (err) {
+    showMessage('DrawMap - routing', err.message);
+  } finally {
+    routeBusy = false;
+  }
+}
+
+/** "1 h 05 min", "12 min" or "45 s". */
+function formatTime(seconds) {
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
+/** Miles, or feet under a tenth of a mile. */
+function formatDistance(meters) {
+  const miles = meters / 1609.344;
+  if (miles < 0.1) return `${Math.round(meters / 0.3048).toLocaleString()} ft`;
+  return `${miles.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mi`;
+}
+
+function showRouteText(info) {
+  const lines = [];
+  if (!info.found) {
+    lines.push('No route found.', info.message);
+  } else {
+    lines.push(`Fastest route:  ${formatDistance(info.meters)},  ${formatTime(info.seconds)}`);
+    lines.push(`Start ${formatDistance(info.startSnapMeters)} and end ${formatDistance(info.finishSnapMeters)} from the points tapped.`);
+    if (info.movedToMainNetwork) {
+      lines.push('(The nearest road to a tapped point is not joined to the road network;', ' the nearest joined road was used.)');
+    }
+    lines.push('');
+    info.steps.forEach((s, i) => lines.push(`${String(i + 1).padStart(3)}. ${s.name}  -  ${formatDistance(s.meters)}`));
+  }
+  ui.routeText.textContent = lines.join('\n');
+  ui.routeText.style.whiteSpace = info.found ? 'pre' : 'pre-wrap';
+  ui.routeBox.hidden = false;
+  ui.routeBox.scrollTop = 0;
+  positionRouteBox();
+}
+
+/** Zoom out (keeping the scale if it already fits) so the whole route is on screen. */
+function fitRoute(info) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [lon, lat] of info.path) {
+    if (lon < minX) minX = lon;
+    if (lon > maxX) maxX = lon;
+    if (lat < minY) minY = lat;
+    if (lat > maxY) maxY = lat;
+  }
+  computeTransform(W, H);
+  const a = toScreen(minX, maxY), b = toScreen(maxX, minY);
+  const m = marginPx();
+  if (a.x >= m && a.y >= m && b.x <= W - m && b.y <= H - m) return;
+  const rectW = Math.max(1, b.x - a.x), rectH = Math.max(1, b.y - a.y);
+  const ratio = Math.min(Math.max(1, W - 2 * m) / rectW, Math.max(1, H - 2 * m) / rectH) * 0.9;
+  centerLon = (minX + maxX) / 2;
+  centerLat = (minY + maxY) / 2;
+  setZoom(zoomFactor * Math.min(1, ratio));
+}
+
+function drawRoute() {
+  if (routeStart) drawRouteDot(routeStart, '#32cd32');
+  if (!routeInfo || !routeInfo.found) return;
+  ctx.strokeStyle = ROUTE_COLOR;
+  ctx.lineWidth = 5 * dpr;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  routeInfo.path.forEach(([lon, lat], i) => {
+    const s = toScreen(lon, lat);
+    if (i === 0) ctx.moveTo(s.x + dragOffset.x, s.y + dragOffset.y); else ctx.lineTo(s.x + dragOffset.x, s.y + dragOffset.y);
+  });
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  drawRouteDot(routeInfo.start, '#32cd32');
+  drawRouteDot(routeInfo.finish, '#ff0000');
+}
+
+function drawRouteDot(p, color) {
+  const s = toScreen(p.lon, p.lat), r = 6 * dpr;
+  ctx.beginPath();
+  ctx.ellipse(s.x + dragOffset.x, s.y + dragOffset.y, r, r, 0, 0, 2 * Math.PI);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = dpr;
+  ctx.stroke();
 }
 
 // ---- ID ----
@@ -1256,6 +1521,7 @@ canvas.addEventListener('pointerup', (e) => {
     endDrag();
     if (lastDragMoved) return;
     if (measureMode) addMeasurePoint(p);
+    else if (routeMode) routeClick(p);
     else if (idMode) { if (!idBusy) identify(p); }
     else if (lastTap && e.timeStamp - lastTap.t < DOUBLE_TAP_MS && dist(lastTap, p) < mmPx(DOUBLE_TAP_MM)) {
       lastTap = null;
@@ -1265,6 +1531,8 @@ canvas.addEventListener('pointerup', (e) => {
     }
   } else if (e.button === 2 && measureMode) {
     setMeasureMode(false);              // Right-click ends measuring.
+  } else if (e.button === 2 && routeMode) {
+    setRouteMode(false);                // Right-click ends Route (the route stays on the map).
   }
 });
 canvas.addEventListener('pointercancel', (e) => { legendClick = -1; pointerEnd(e, true); });
@@ -1308,12 +1576,13 @@ canvas.addEventListener('wheel', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-  if (!ui.bmMenu.hidden) closeBookmarkMenu();
-  else if (!ui.mainMenu.hidden) closeMainMenu();
+  if (!ui.toolsMenu.hidden) closeToolsMenu();
+  else if (!ui.bmMenu.hidden) closeBookmarkMenu();
   else if (idMode) setIdMode(false);
   else if (measureMode) setMeasureMode(false);
   else if (zoomWindowMode) setZoomWindowMode(false);
   else if (dragMode) setDragMode(false);
+  else if (routeMode || routeInfo || routeStart) { setRouteMode(false); clearRoute(); }
   else if (found) clearFound();
   else return;
   e.preventDefault();
@@ -1332,34 +1601,23 @@ for (const b of ui.pans) {
   b.onclick = () => pan(dx, dy);
 }
 ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
-ui.measure.onclick = () => { if (data) setMeasureMode(!measureMode); };
-// ID, Window and Drag stay on until Esc, a second click on their own button, or a click on any
-// other toolbar button.
-ui.measureDone.onclick = () => setMeasureMode(false);
-ui.find.onclick = () => setFindRow(ui.topRow.hidden);
-$('btnHelp').onclick = () => showMessage('How to use DrawMap Phone', HELP_TEXT);
+ui.measure.onclick = () => { closeToolsMenu(); if (data) setMeasureMode(!measureMode); };
+ui.route.onclick = () => { closeToolsMenu(); toggleRoute(); };
+// Done (on the map) ends Measure or Route; the route stays on the map until its ✕ is tapped.
+ui.measureDone.onclick = () => { if (measureMode) setMeasureMode(false); if (routeMode) setRouteMode(false); };
+ui.routeClear.onclick = () => clearRoute();
+$('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT); };
 
-// ☰: Open Folder and the help.  Choosing one closes the menu.
-function closeMainMenu() {
-  ui.mainMenu.hidden = true;
-  ui.menu.setAttribute('aria-expanded', 'false');
-}
-ui.menu.onclick = () => {
-  const open = ui.mainMenu.hidden;
-  ui.mainMenu.hidden = !open;
-  ui.menu.setAttribute('aria-expanded', String(open));
-};
-ui.mainMenu.addEventListener('click', (e) => { if (e.target.closest('button')) closeMainMenu(); });
-document.addEventListener('pointerdown', (e) => {
-  if (!ui.mainMenu.hidden && !e.target.closest('.menuWrap')) closeMainMenu();
-});
-
+// ID, Window and Drag stay on until a second tap on their own button, or a tap on any other
+// toolbar button or Tools item (opening the Tools or Bookmarks list keeps them on).
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || b === ui.menu || b === ui.find) return;
+  if (!b || b === ui.tools || b === ui.bookmarks) return;
   if (b !== ui.id && idMode) setIdMode(false);
   if (b !== ui.zoomWindow && zoomWindowMode) setZoomWindowMode(false);
   if (b !== ui.drag && dragMode) setDragMode(false);
+  // Route ends with ID, Measure, Box or Drag (zooming and panning keep it on).
+  if (routeMode && [ui.id, ui.measure, ui.zoomWindow, ui.drag].includes(b)) setRouteMode(false);
 });
 
 // ---- Last view (restored at the next visit) ----
@@ -1591,9 +1849,26 @@ function zoomToBookmark(bm) {
   setStatus(`Bookmark "${bm.name}"`);
 }
 
-ui.bookmarks.onclick = () => { if (!data) return; if (ui.bmMenu.hidden) openBookmarkMenu(); else closeBookmarkMenu(); };
+// ---- Tools: the drop-down list of Find, Route, Measure, Bookmarks, Open Folder and the help ----
+function openToolsMenu() {
+  closeBookmarkMenu();
+  ui.toolsMenu.hidden = false;
+  ui.tools.setAttribute('aria-expanded', 'true');
+}
+function closeToolsMenu() {
+  ui.toolsMenu.hidden = true;
+  ui.tools.setAttribute('aria-expanded', 'false');
+}
+ui.tools.onclick = () => {
+  if (ui.toolsMenu.hidden && ui.bmMenu.hidden) openToolsMenu();
+  else { closeToolsMenu(); closeBookmarkMenu(); }
+};
+// Bookmarks (in the Tools list) replaces the list with the bookmark list.
+ui.bookmarks.onclick = () => { if (!data) return; closeToolsMenu(); openBookmarkMenu(); };
 document.addEventListener('pointerdown', (e) => {
-  if (!ui.bmMenu.hidden && !e.target.closest('.bmWrap')) closeBookmarkMenu();
+  if (e.target.closest('#toolsWrap')) return;
+  if (!ui.toolsMenu.hidden) closeToolsMenu();
+  if (!ui.bmMenu.hidden) closeBookmarkMenu();
 });
 
 async function chooseFolder() {
@@ -1610,7 +1885,7 @@ async function chooseFolder() {
     $('folderInput').click();
   }
 }
-ui.open.onclick = chooseFolder;
+ui.open.onclick = () => { closeToolsMenu(); chooseFolder(); };
 $('btnStartOpen').onclick = chooseFolder;
 $('folderInput').onchange = (e) => {
   if (e.target.files.length > 0) openFolder(folderFromFileList(e.target.files));
@@ -1641,8 +1916,8 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=3');
-    m.install({ openFolder, request, getState, setView, invalidate });
+    const m = await import('./testhooks.js?v=4');
+    m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
   // ?data=<name> opens a sample data set published with the page (e.g. ?data=maine).
@@ -1669,7 +1944,8 @@ async function start() {
 
 // ---- For the test page (testhooks.js) ----
 function getState() {
-  return { cfg, data, zoomFactor, centerLon, centerLat, W, H, dpr, mapImageView, renderBusy, symbols: cfg ? symbolsForWorker() : null };
+  return { cfg, data, zoomFactor, centerLon, centerLat, W, H, dpr, mapImageView, renderBusy, symbols: cfg ? symbolsForWorker() : null,
+    routeReady, routeMode, routeStart, routeInfo, toScreen: (lon, lat) => toScreen(lon, lat) };
 }
 function setView(z, lon, lat) {
   if (lon !== undefined) { centerLon = lon; centerLat = lat; }

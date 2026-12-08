@@ -3,7 +3,7 @@
 DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMap-Phone/?data=maine
 
 It is the [DrawMap web page](https://github.com/geomaticsLLC/drawmap) made for touch screens. It draws the
-same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find boxes).
+same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Route).
 
 ## Using it
 
@@ -15,14 +15,19 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Zoom to an area | **Box**, then drag a box over the area. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | See a feature's record | **ID**, then tap near a road or a point. Tap **ID** again to stop. You can still drag the map in ID mode. |
-| Measure distances | **📏 Measure**, then tap the points one after another. Tap **Done** to finish. |
-| Save a map view | **Bookmarks** → **New…**. Tap a name to go back to it, or **✕** then **Delete?** to delete it. |
-| Find a street or an intersection | **🔍 Find** shows the Find boxes in a third row; tap it again to hide them. |
+| Find a street or an intersection | **Tools ▾** → **Find Street…** or **Find Intersection…**, type a name (or two names separated by **&** for where they meet), then pick one of the matches. |
+| Fastest route between two points | **Tools ▾** → **Route**, then tap the start point and the end point. The route is drawn and its streets are listed. Tap **Done** to finish; **✕** removes the route. |
+| Measure distances | **Tools ▾** → **Measure**, then tap the points one after another. Tap **Done** to finish. |
+| Save a map view | **Tools ▾** → **Bookmarks** → **New…**. Tap a name to go back to it, or **✕** then **Delete?** to delete it. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
-| Open a folder (computers), help | **☰** |
+| Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
 
-The toolbar has two rows of buttons: the map view (Full, +, −, Box, Prev, Next) and the tools
-(ID, Measure, Bookmarks, Find, ☰).
+The toolbar is one row: Full, +, −, Box, ◀ Prev, Next ▶, ID and **Tools ▾** (on narrow phones Prev
+and Next show only their arrows). Tools lists Find Street, Find Intersection, Route, Measure,
+Bookmarks, Open Folder and the help. A tool that is on (Route, Measure) has a check mark in the list.
+
+Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
+It is downloaded the first time Route is chosen, not when the map opens.
 
 Bookmarks, the layers turned off in the legend and the last map view are kept in the phone's
 browser, one set per data set. The map opens where you left it. They are not shared with the
@@ -38,7 +43,7 @@ page (`drawmap/data/maine/`, listed in its `files.json`), so both sites always s
 update the data there only. The phone downloads the .shp and .shx files (about 70 MB for Maine), so
 Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece at a time.
 
-Phones cannot open folders. On a computer, **☰ → Open Folder…** opens your own folder of Shape files
+Phones cannot open folders. On a computer, **Tools → Open Folder…** opens your own folder of Shape files
 as in the DrawMap web page.
 
 ## Testing on this computer

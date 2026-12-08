@@ -8,41 +8,33 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>DrawMap Phone</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css?v=3">
+  <link rel="stylesheet" href="css/app.css?v=4">
 </head>
 <body>
   <div id="toolbar" role="toolbar" aria-label="Map tools">
-   <!-- Row 1: the map view. -->
+   <!-- One row: the map view, ID and the Tools list. -->
    <div class="tbrow btnRow" id="viewRow">
     <button id="btnFull" title="Show the whole map again" disabled>Full</button>
     <button id="btnZoomIn" class="icon" aria-label="Zoom in" title="Zoom in (or pinch, or double-tap the map)" disabled>&#xFF0B;</button>
     <button id="btnZoomOut" class="icon" aria-label="Zoom out" title="Zoom out (or pinch)" disabled>&#xFF0D;</button>
     <button id="btnZoomWindow" class="toggle" aria-pressed="false" title="Zoom to a box: drag a box over the area to show" disabled>Box</button>
-    <button id="btnPrev" title="Show the previous map view again" disabled>&#9664; Prev</button>
-    <button id="btnNext" title="Go forward again to the view shown before Prev" disabled>Next &#9654;</button>
-   </div>
-   <!-- Row 2: the tools. -->
-   <div class="tbrow btnRow" id="toolRow">
+    <button id="btnPrev" aria-label="Previous view" title="Show the previous map view again" disabled>&#9664;<span class="wideOnly"> Prev</span></button>
+    <button id="btnNext" aria-label="Next view" title="Go forward again to the view shown before Prev" disabled><span class="wideOnly">Next </span>&#9654;</button>
     <button id="btnId" class="toggle id" aria-pressed="false" title="Identify: then tap near a symbol to see its record" disabled>ID</button>
-    <button id="btnMeasure" class="toggle" aria-pressed="false" title="Measure distances: tap successive points, then Done" disabled>&#128207; Measure</button>
-    <span class="bmWrap">
-      <button id="btnBookmarks" aria-haspopup="menu" aria-expanded="false" title="Saved map views: pick one to zoom to it, or New&hellip; to save this view" disabled>Bookmarks</button>
-      <div id="bmMenu" class="dropMenu" role="menu" hidden><!-- Filled by app.js. --></div>
-    </span>
-    <button id="btnFind" class="toggle" aria-pressed="false" title="Find a street or an intersection" disabled>&#128269; Find</button>
-    <span class="menuWrap">
-      <button id="btnMenu" class="icon" aria-haspopup="menu" aria-expanded="false" aria-label="More" title="More">&#9776;</button>
-      <div id="mainMenu" class="dropMenu" role="menu" hidden>
-        <button id="btnOpen" title="Open the folder with DrawMap_LinesAndPoints.cfg and the Shape files (computers only)">Open Folder&hellip;</button>
-        <button id="btnHelp">How to use DrawMap Phone</button>
+    <span class="menuWrap" id="toolsWrap">
+      <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="Find Street, Find Intersection, Route, Measure and Bookmarks">Tools &#9662;</button>
+      <div id="toolsMenu" class="dropMenu" role="menu" hidden>
+        <div id="findItems"><!-- One Find item per layer with LOOKUP_FIELDS (app.js). --></div>
+        <button id="btnRoute" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled hidden>Route</button>
+        <button id="btnMeasure" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Measure</button>
+        <button id="btnBookmarks" class="menuItem" role="menuitem" aria-haspopup="menu" aria-expanded="false" disabled>Bookmarks &#9656;</button>
+        <hr>
+        <button id="btnOpen" class="menuItem" role="menuitem">Open Folder&hellip; <span class="note">(computers only)</span></button>
+        <button id="btnHelp" class="menuItem" role="menuitem">How to use DrawMap Phone</button>
         <button id="btnDrag" class="toggle" aria-pressed="false" hidden disabled>Drag</button>
       </div>
+      <div id="bmMenu" class="dropMenu" role="menu" hidden><!-- Filled by app.js. --></div>
     </span>
-   </div>
-   <!-- Row 3: the Find boxes, shown with Find. -->
-   <div class="tbrow" id="topRow" hidden>
-    <span id="lookupGroup" hidden><!-- One Find box per layer with LOOKUP_FIELDS (app.js). --></span>
-    <span class="sep" id="bmSep" hidden></span>
    </div>
   </div>
 
@@ -52,6 +44,7 @@
     <div id="prompt" hidden></div>
     <button id="measureDone" hidden>Done</button>
     <textarea id="measureBox" readonly hidden tabindex="-1"></textarea>
+    <div id="routeBox" hidden><button id="routeClear" type="button" aria-label="Remove the route" title="Remove the route">&#10005;</button><pre id="routeText"></pre></div>
 
     <div id="startPanel">
       <h1>DrawMap Phone</h1>
@@ -111,6 +104,15 @@
     </form>
   </dialog>
 
+  <dialog id="findDlg">
+    <form method="dialog">
+      <h2 id="findTitle">Find</h2>
+      <p><label for="findText" id="findHelp"></label><br>
+         <input id="findText" type="search" autocomplete="off" maxlength="120" enterkeyhint="search"></p>
+      <div class="buttons"><button type="button" id="findCancel">Cancel</button><button value="ok" id="findOk">Find</button></div>
+    </form>
+  </dialog>
+
   <dialog id="cfgDlg">
     <form method="dialog">
       <h2>Choose the configuration file</h2>
@@ -120,6 +122,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=3"></script>
+  <script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

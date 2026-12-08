@@ -44,8 +44,7 @@ body {
 #toolbar .sep { width: 1px; height: 18px; background: #c8c8c8; margin: 0 3px; }
 #toolbar .spring { flex: 1; }
 #toolbar .tbrow[hidden] { display: none; }
-/* Bookmarks drop-down */
-.bmWrap { position: relative; display: inline-block; }
+/* Tools and Bookmarks drop-down lists */
 .dropMenu {
   position: absolute; top: 100%; z-index: 50;
   min-width: 220px; max-height: 60vh; overflow-y: auto;
@@ -54,10 +53,18 @@ body {
 }
 .dropMenu[hidden] { display: none; }
 #bmMenu { right: 0; }
-#mainMenu { right: 0; }
+#toolsMenu { right: 0; }
 .menuWrap { position: relative; display: inline-block; }
-#toolbar #mainMenu button { display: block; width: 100%; text-align: left; padding: 10px 14px; border-radius: 0; }
-#toolbar #mainMenu button[hidden] { display: none; }
+#toolbar #toolsMenu button.menuItem {
+  display: block; width: 100%; text-align: left; border-radius: 0; padding: 10px 14px 10px 30px; position: relative; font-weight: normal;
+}
+#toolbar #toolsMenu button[hidden] { display: none; }
+#toolbar #toolsMenu .note { color: #777; font-size: 13px; }
+/* A tool that is on (Route, Measure) has a check mark. */
+#toolbar #toolsMenu button.menuItem[aria-pressed="true"] { background: #cce4f7; border-color: transparent; }
+#toolbar #toolsMenu button.menuItem[aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 11px; }
+#findHelp { white-space: pre-line; }
+#findText { font: inherit; font-size: 16px; width: min(340px, 75vw); box-sizing: border-box; padding: 8px; }
 #bmMenu .bmRow { display: flex; align-items: center; }
 #toolbar #bmMenu button { text-align: left; border-radius: 0; }
 #toolbar #bmMenu .bmName { flex: 1; padding: 4px 10px; }
@@ -68,10 +75,6 @@ body {
 #bmMenu .bmEmpty { padding: 4px 10px; color: #888; }
 .dropMenu hr { border: 0; border-top: 1px solid #ddd; margin: 3px 0; }
 #bmName { font: inherit; width: min(300px, 70vw); box-sizing: border-box; padding: 3px 5px; }
-#lookupGroup { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-#lookupGroup[hidden], #toolbar .sep[hidden] { display: none; }
-#lookupGroup input { font: inherit; padding: 2px 4px; box-sizing: border-box; width: 125px; }
-#lookupGroup input.wide { width: 250px; }
 
 /* Map */
 #mapArea {
@@ -211,12 +214,6 @@ body {
 #toolbar #bmMenu .bmName, #toolbar #bmMenu .bmNew { padding: 10px 14px; font-size: 15px; }
 #toolbar #bmMenu .bmDel { padding: 10px 12px; }
 .dropMenu { min-width: 240px; max-width: calc(100vw - 16px); }
-#lookupGroup { flex: 1; }
-#lookupGroup label { white-space: nowrap; }
-#lookupGroup input, #lookupGroup input.wide {
-  font-size: 16px;                                  /* 16px or more: iPhone does not zoom the page on focus. */
-  padding: 7px 6px; flex: 1 1 140px; width: auto; min-width: 0;
-}
 #bmName, #cfgSelect { font-size: 16px; padding: 8px; }
 #prompt { left: 8px; right: 90px; transform: none; white-space: normal; font-size: 14px; }
 #measureDone {
@@ -226,6 +223,19 @@ body {
 }
 #measureDone[hidden] { display: none; }
 #measureBox { width: min(330px, calc(100% - 16px)); font-size: 14px; }
+/* Route: the distance, time and turn list, under the prompt; X removes the route. */
+#routeBox {
+  position: absolute; left: 8px; top: 40px; z-index: 4;
+  width: max-content; min-width: 200px; max-width: min(440px, calc(100% - 16px)); max-height: 38%;
+  overflow: auto; box-sizing: border-box; padding: 4px 6px;
+  background: #fff; border: 1px solid #767676; box-shadow: 1px 2px 5px rgba(0,0,0,0.2);
+}
+#routeBox[hidden] { display: none; }
+#routeText { margin: 0; padding-right: 40px; font: inherit; font-size: 13px; white-space: pre; }
+#routeClear {
+  position: sticky; top: 0; float: right; margin: -2px -4px 0 0;
+  font: inherit; font-size: 16px; min-width: 40px; min-height: 36px; background: #eee; border: 1px solid #bbb; border-radius: 4px;
+}
 #startPanel { padding: 20px 18px; font-size: 16px; }
 #startPanel h1 { font-size: 24px; }
 dialog { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); box-sizing: border-box; }
@@ -237,6 +247,9 @@ dialog .buttons button { min-height: 40px; font-size: 15px; }
 #cfgSelect { min-width: 0; width: 100%; }
 #statusbar { font-size: 12px; }
 #progress { width: 90px; }
+@media (max-width: 400px) {
+  .wideOnly { display: none; }                      /* Very narrow phones: only the arrows on Prev and Next. */
+}
 @media (max-width: 700px) {
   #coordText { display: none; }                    /* No mouse to point with. */
   #statusbar { gap: 6px; }
