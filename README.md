@@ -18,13 +18,18 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Measure distances | **📏 Measure**, then tap the points one after another. Tap **Done** to finish. |
 | Save a map view | **Bookmarks** → **New…**. Tap a name to go back to it, or **✕** then **Delete?** to delete it. |
 | Find a street or an intersection | **🔍 Find** shows the Find boxes in a third row; tap it again to hide them. |
+| Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Open a folder (computers), help | **☰** |
 
 The toolbar has two rows of buttons: the map view (Full, +, −, Box, Prev, Next) and the tools
 (ID, Measure, Bookmarks, Find, ☰).
 
-Bookmarks are kept in the phone's browser, one list per data set. They are not shared with the
+Bookmarks, the layers turned off in the legend and the last map view are kept in the phone's
+browser, one set per data set. The map opens where you left it. They are not shared with the
 computer version or with other phones.
+
+Shape files in UTM, Web Mercator, or State Plane (Transverse Mercator, for example
+NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read from the .PRJ file.
 
 ## Data
 
