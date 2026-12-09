@@ -15,12 +15,10 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Zoom to an area | **Box**, then drag a box over the area. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | See a feature's record | **ID**, then tap near a road or a point. Tap **ID** again to stop. You can still drag the map in ID mode. |
-| Find a street or an intersection | **Tools ▾** → **Find Street…** or **Find Intersection…**, type a name (or two names separated by **&** for where they meet), then pick one of the matches. |
 | Fastest route | **Tools ▾** → **Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. Tap **Done** to finish; **✕** removes the route. |
 | Go to a latitude and longitude | **Tools ▾** → **Lat, Lon…**, type them and tap **Go to**: the map centers there with a yellow dot. Latitude up to 45 and longitude 65 to 72 west (the minus sign may be left out). **Remove dot** in the same box removes it. |
 | Measure distances | **Tools ▾** → **Distance**, then tap the points one after another (feet and miles). Tap **Done** to finish. |
 | Measure an area | **Tools ▾** → **Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
-| Save a map view | **Tools ▾** → **Bookmarks** → **New…**. Tap a name to go back to it, or **✕** then **Delete?** to delete it. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
 
@@ -28,8 +26,8 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
   street is highlighted in yellow until the next Find.
 - Find Intersection (on the **Tools** menu): type two street names separated by `&`, for example
   `MAIN ST & ELM`, to zoom to where they meet. One name lists every intersection on that street.
-- Bookmarks (on the **Tools** menu): save the current map view under a name and zoom back to it
-  later with one tap. Bookmarks are kept between sessions, so they are still there the next time
+- Bookmarks (on the **Tools** menu): **New…** saves the current map view under a name; tap a name
+  later to zoom back to it, or tap **✕** then **Delete?** to delete it. Bookmarks are kept between sessions, so they are still there the next time
   you open the page on the same phone and browser.
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Box, ID and **Tools ▾** (on narrow
