@@ -29,6 +29,12 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 - Bookmarks (on the **Tools** menu): **New…** saves the current map view under a name; tap a name
   later to zoom back to it, or tap **✕** then **Delete?** to delete it. Bookmarks are kept between sessions, so they are still there the next time
   you open the page on the same phone and browser.
+- Copying a location from Google Maps: in the Google Maps app, touch and hold the spot. A pin
+  drops and its latitude and longitude (for example `43.49260, -70.45340`) appear in the search
+  box at the top; tap them in the panel below to copy them. On a computer, right-click the spot
+  instead and click the first line of the menu. Then in DrawMap Phone tap **Tools ▾** →
+  **Lat, Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
+  current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Box, ID and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists Find Street, Find Intersection, Route,
