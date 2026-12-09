@@ -12,7 +12,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Move the map | Drag it with one finger. |
 | Zoom | Pinch with two fingers, double-tap to zoom in, or use **+** and **−**. |
 | Show the whole map | **Full** |
-| Zoom to an area | **Box**, then drag a box over the area. |
+| Zoom to an area | **Window**, then drag a box over the area. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | See a feature's record | **Tools ▾** → **ID** (at the bottom of the list), then tap near a road or a point. Choose **ID** again to stop. You can still drag the map in ID mode. |
 | Fastest route | **Tools ▾** → **Find Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. Tap **Done** to finish; **✕** removes the route. |
@@ -37,7 +37,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
   **Go to Lat Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
-The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Box and **Tools ▾** (on narrow
+The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
 Find Route; Go to Lat Lon, Measure Distance, Measure Area; Launch Google Map, Bookmarks;
 Open Folder and the help; and ID. A tool that is on (Find Route, Measure Distance, Measure Area,

@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=11';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=11';
-import { geodeticDistance } from './geo.js?v=11';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=11';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=12';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=12';
+import { geodeticDistance } from './geo.js?v=12';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=12';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -34,7 +34,8 @@ const HELP_TEXT =
   'Move the map: drag it with one finger.\n' +
   'Zoom: pinch with two fingers, double-tap to zoom in, or use + and −.\n' +
   'Full: shows the whole map again.\n' +
-  'Box: drag a box over the area to zoom to it.\n' +
+  'Window: drag a box over the area to zoom to it.\n' +
+  'Drag: turns the other tools off, so a finger on the map only moves it; tap Drag again to stop.\n' +
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   'Tools ▾ opens a list:\n' +
   '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
@@ -67,7 +68,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=11', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=12', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1248,7 +1249,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=11', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=12', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1822,7 +1823,7 @@ $('toolbar').addEventListener('click', (e) => {
   if (b !== ui.id && idMode) setIdMode(false);
   if (b !== ui.zoomWindow && zoomWindowMode) setZoomWindowMode(false);
   if (b !== ui.drag && dragMode) setDragMode(false);
-  // Route ends with ID, Measure, Box or Drag (zooming and panning keep it on).
+  // Route ends with ID, Measure, Window or Drag (zooming and panning keep it on).
   if (routeMode && [ui.id, ui.measure, ui.zoomWindow, ui.drag].includes(b)) setRouteMode(false);
 });
 
@@ -2140,7 +2141,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=11');
+    const m = await import('./testhooks.js?v=12');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

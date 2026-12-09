@@ -249,6 +249,7 @@ dialog .buttons button { min-height: 40px; font-size: 15px; }
 #progress { width: 90px; }
 @media (max-width: 400px) {
   .wideOnly { display: none; }                      /* Very narrow phones: only the arrows on Prev and Next. */
+  #toolbar button { padding-left: 2px; padding-right: 2px; min-width: 32px; }   /* Room for Window and Drag. */
 }
 @media (max-width: 700px) {
   #coordText { display: none; }                    /* No mouse to point with. */
