@@ -3,7 +3,7 @@
 DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMap-Phone/?data=maine
 
 It is the [DrawMap web page](https://github.com/geomaticsLLC/DrawMap) made for touch screens. It draws the
-same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Route).
+same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Find Route).
 
 ## Using it
 
