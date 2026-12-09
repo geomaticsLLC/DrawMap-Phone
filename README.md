@@ -16,15 +16,18 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | See a feature's record | **ID**, then tap near a road or a point. Tap **ID** again to stop. You can still drag the map in ID mode. |
 | Find a street or an intersection | **Tools ▾** → **Find Street…** or **Find Intersection…**, type a name (or two names separated by **&** for where they meet), then pick one of the matches. |
-| Fastest route between two points | **Tools ▾** → **Route**, then tap the start point and the end point. The route is drawn and its streets are listed. Tap **Done** to finish; **✕** removes the route. |
-| Measure distances | **Tools ▾** → **Measure**, then tap the points one after another. Tap **Done** to finish. |
+| Fastest route | **Tools ▾** → **Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. Tap **Done** to finish; **✕** removes the route. |
+| Go to a latitude and longitude | **Tools ▾** → **Lat, Lon…**, type them and tap **Go to**: the map centers there with a yellow dot. Latitude up to 45 and longitude 65 to 72 west (the minus sign may be left out). **Remove dot** in the same box removes it. |
+| Measure distances | **Tools ▾** → **Distance**, then tap the points one after another (feet and miles). Tap **Done** to finish. |
+| Measure an area | **Tools ▾** → **Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
 | Save a map view | **Tools ▾** → **Bookmarks** → **New…**. Tap a name to go back to it, or **✕** then **Delete?** to delete it. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
 
-The toolbar is one row: Full, +, −, Box, ◀ Prev, Next ▶, ID and **Tools ▾** (on narrow phones Prev
-and Next show only their arrows). Tools lists Find Street, Find Intersection, Route, Measure,
-Bookmarks, Open Folder and the help. A tool that is on (Route, Measure) has a check mark in the list.
+The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Box, ID and **Tools ▾** (on narrow
+phones Prev and Next show only their arrows). Tools lists Find Street, Find Intersection, Route,
+Lat, Lon, Distance, Area, Bookmarks, Open Folder and the help. A tool that is on (Route, Distance,
+Area) has a check mark in the list.
 
 Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
 It is downloaded the first time Route is chosen, not when the map opens.

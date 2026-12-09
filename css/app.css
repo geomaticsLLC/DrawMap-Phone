@@ -254,3 +254,15 @@ dialog .buttons button { min-height: 40px; font-size: 15px; }
   #coordText { display: none; }                    /* No mouse to point with. */
   #statusbar { gap: 6px; }
 }
+
+/* Toolbar: a small blank spacer (a dummy button) after the dividing line. */
+#toolbar .btnRow > span.sep { flex: 0 0 1px; margin: 0 3px; }
+#toolbar .btnRow > button.spacer { visibility: hidden; flex: 0 0 8px; width: 8px; min-width: 8px; padding: 0; }
+/* Route: a line after each leg. */
+#routeText hr { border: 0; border-top: 1px solid #767676; margin: 4px 0; }
+/* Lat, Lon dialog */
+#latLonDlg .latLonGrid { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+#latLonDlg input { font: inherit; font-size: 16px; width: min(200px, 50vw); box-sizing: border-box; padding: 8px; }
+#latLonHelp { margin: 0; max-width: 340px; color: #555; }
+#latLonNote { margin: 0; max-width: 340px; color: #b22222; min-height: 1.2em; }
+#latLonRemove[hidden] { display: none; }

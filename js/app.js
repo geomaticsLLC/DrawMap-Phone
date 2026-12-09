@@ -8,9 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=4';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=4';
-import { geodeticDistance } from './geo.js?v=4';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=5';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=5';
+import { geodeticDistance } from './geo.js?v=5';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=5';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -21,7 +22,8 @@ const OVERSCAN = 0.5;
 const SCALEBAR_MAX_MM = 40;
 const NORTH_ARROW_MM = 14;
 const FEET_PER_MILE = 5280;
-const MEASURE_PROMPT = 'Tap successive points to measure.  Tap Done to finish.';
+const MEASURE_PROMPT = 'Tap successive points to measure distance.  Tap Done to finish.';
+const AREA_PROMPT = 'Tap the corners of the area.  Tap Done to finish.';
 const ZOOM_PROMPT_1 = 'Drag a box over the area to show.';
 const ZOOM_PROMPT_2 = 'Drag to the opposite corner and let go.';
 const DRAG_PROMPT = 'Drag the map with one finger.';
@@ -37,9 +39,12 @@ const HELP_TEXT =
   'ID: then tap near a road or a point to see its record.  Tap ID again to stop.\n' +
   'Tools ▾ opens a list:\n' +
   '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
-  '  Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed.  ' +
+  '  Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed in miles.  ' +
+  'Each further tap adds a leg, listed after a line with the running total.  ' +
   'Tap Done to finish; ✕ removes the route.  The road network (about 31 MB) is downloaded the first time.\n' +
-  '  Measure: tap the points one after another; the distances are listed.  Tap Done to finish.\n' +
+  '  Lat, Lon: type a latitude and longitude; Go to centers the map there with a yellow dot.\n' +
+  '  Distance: tap the points one after another; the distances are listed in feet and miles.  Tap Done to finish.\n' +
+  '  Area: tap the corners of an area; it is shaded and its area is shown in square feet, acres and square miles.  Tap Done to finish.\n' +
   '  Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
   'Bookmarks are kept in this browser on this phone.\n' +
   '  Open Folder (computers only), and this help.';
@@ -54,13 +59,14 @@ const ui = {
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'),
   route: $('btnRoute'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
+  area: $('btnArea'), latLon: $('btnLatLon'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=4', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=5', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -108,6 +114,13 @@ let renderBusy = false, renderingView = null, failedView = null;
 
 let idMode = false, idBusy = false;
 let measureMode = false, measurePoints = [], measureTotalFeet = 0;
+let measureMouse = null;              // Distance, Area: mouse position for the rubber-band line (a mouse only), or null.
+let measureArea = false;              // True: measureMode is the Area tool (it shares Distance's mode).
+const MEASURE_LINE_COLOR = 'rgb(0,100,0)';         // Dark green.
+const MEASURE_BAND_COLOR = 'rgb(144,238,144)';     // Pale green.
+const AREA_FILL_COLOR = 'rgba(144,238,144,0.32)';  // Pale green, see-through.
+let goTo = null;                      // Lat, Lon: {lat, lon} of the pale yellow dot, or null.
+let lastLatText = '', lastLonText = '';
 let dragMode = false;
 let lookups = [];                                         // Find items: [{layerIndex, label, fields, search, built, lastText}].
 // Route tool: the road network is loaded by its own worker (routeworker.js) the first time Route
@@ -115,7 +128,8 @@ let lookups = [];                                         // Find items: [{layer
 let routeMode = false, routeReady = false, routeBusy = false;
 let routeLoading = null;              // Promise while the road network is being loaded.
 let routeStart = null;                // Snapped start point {lat, lon} while waiting for the end point.
-let routeInfo = null;                 // The route shown (see route() in routeworker.js), or null.
+let routeLegs = [];                   // The legs of the route shown (see route() in routeworker.js; all found), in order.
+let routeExtending = false;           // The next tap adds a leg to routeLegs.
 let routeLoadId = 0;                  // Stops an older folder's network from being used.
 let found = null;                                         // Features found with the lookup box (highlighted).
 let loadStatus = '';                                      // Status bar text after loading.
@@ -263,6 +277,7 @@ function resetMap() {
   setDragMode(false);
   setRouteMode(false);
   clearRoute();
+  goTo = null;                         // Lat, Lon dot.
   routeReady = false;
   routeLoading = null;
   routeLoadId++;
@@ -355,7 +370,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.bookmarks, ui.route, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.bookmarks, ui.route, ...ui.pans]) b.disabled = !loaded;
   for (const b of ui.findItems.children) b.disabled = !loaded;
   recordView();
   updateHistoryButtons();
@@ -465,7 +480,8 @@ function paint() {
   if (mapImage) drawMapImage();
   if (found) drawFound();
   if (highlight) drawHighlight();
-  drawMeasureLine();
+  drawMeasureLine();          // Distance and Area.
+  drawGoToDot();              // Lat, Lon.
   drawRoute();
   drawZoomWindow();
   if (!dragging) scheduleSaveLastView();
@@ -788,9 +804,19 @@ function drawMeasureLine() {
     const s = toScreen(m.lon, m.lat);
     return { x: s.x + dragOffset.x, y: s.y + dragOffset.y };
   });
-  ctx.strokeStyle = 'rgb(0,0,255)';
   ctx.lineWidth = 2 * dpr;
   ctx.lineJoin = 'miter';
+  if (measureArea) drawAreaShape(pts);
+  // Rubber band (with a mouse): pale green from the last point to the mouse.
+  if (measureMouse && !dragging) {
+    const last = pts[pts.length - 1];
+    ctx.strokeStyle = MEASURE_BAND_COLOR;
+    ctx.beginPath();
+    ctx.moveTo(last.x, last.y);
+    ctx.lineTo(measureMouse.x, measureMouse.y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = MEASURE_LINE_COLOR;
   if (pts.length >= 2) {
     ctx.beginPath();
     pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
@@ -805,6 +831,45 @@ function drawMeasureLine() {
     ctx.fill();
     ctx.stroke();
   }
+}
+
+/**
+ * Area: the shading (pale green; with a mouse, the mouse is the next corner) and the dashed pale
+ * green line that closes the polygon: from the mouse, or from the last corner, to the first corner.
+ */
+function drawAreaShape(pts) {
+  const haveMouse = measureMouse && !dragging;
+  const shape = haveMouse ? [...pts, measureMouse] : pts;
+  if (shape.length >= 3) {
+    ctx.fillStyle = AREA_FILL_COLOR;
+    ctx.beginPath();
+    shape.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+  }
+  const from = haveMouse && pts.length >= 2 ? measureMouse : !haveMouse && pts.length >= 3 ? pts[pts.length - 1] : null;
+  if (from) {
+    ctx.strokeStyle = MEASURE_BAND_COLOR;
+    ctx.setLineDash([6 * dpr, 4 * dpr]);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(pts[0].x, pts[0].y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+/** Lat, Lon: the pale see-through yellow dot. */
+function drawGoToDot() {
+  if (!goTo) return;
+  const s = toScreen(goTo.lon, goTo.lat), r = 10 * dpr;
+  ctx.beginPath();
+  ctx.ellipse(s.x + dragOffset.x, s.y + dragOffset.y, r, r, 0, 0, 2 * Math.PI);
+  ctx.fillStyle = 'rgba(255,255,0,0.5)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(190,160,0,0.7)';
+  ctx.lineWidth = dpr;
+  ctx.stroke();
 }
 
 function drawZoomWindow() {
@@ -1037,13 +1102,15 @@ function setMeasureMode(on) {
   if (on && zoomWindowMode) setZoomWindowMode(false);
   if (on && routeMode) setRouteMode(false);
   measureMode = on;
-  ui.measure.setAttribute('aria-pressed', String(on));
+  ui.measure.setAttribute('aria-pressed', String(on && !measureArea));
+  ui.area.setAttribute('aria-pressed', String(on && measureArea));
   ui.measureDone.hidden = !(measureMode || routeMode);
   measurePoints = [];
   measureTotalFeet = 0;
+  measureMouse = null;
   ui.measureBox.value = '';
   ui.measureBox.hidden = true;
-  showPrompt(on ? MEASURE_PROMPT : '');
+  showPrompt(on ? (measureArea ? AREA_PROMPT : MEASURE_PROMPT) : '');
   setCursor();
   invalidate();
 }
@@ -1061,16 +1128,79 @@ function setZoomWindowMode(on) {
   invalidate();
 }
 
+/** "1,234 ft (0.23 mi.)": whole feet, then miles to two decimals. */
+function feetAndMiles(feet) {
+  const mi = (feet / 5280).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${Math.round(feet).toLocaleString()} ft (${mi} mi.)`;
+}
+
+/** Area: the number of corners and the area of the tapped corners in sq ft, acres and sq mi. */
+function showAreaText() {
+  if (measurePoints.length < 3) { ui.measureBox.hidden = true; return; }
+  const sqFt = polygonAreaSqMeters(measurePoints) / 0.09290304;
+  ui.measureBox.value = `Corners: ${measurePoints.length}    Area:  ${areaText(sqFt)}`;
+  ui.measureBox.hidden = false;
+  ui.measureBox.style.top = (ui.prompt.offsetTop + ui.prompt.offsetHeight + 8) + 'px';
+}
+
+/** Distance (area false) or Area (true) chosen in the Tools list: on, switch, or off. */
+function toggleMeasure(area) {
+  closeToolsMenu();
+  if (!data) return;
+  if (measureMode && measureArea === area) { setMeasureMode(false); return; }
+  measureArea = area;
+  setMeasureMode(true);
+}
+
+// ---- Lat, Lon: go to a latitude and longitude ----
+function askLatLon() {
+  closeToolsMenu();
+  if (!data) return;
+  const dlg = $('latLonDlg'), latBox = $('latText'), lonBox = $('lonText'), note = $('latLonNote'), remove = $('latLonRemove');
+  $('latLonHelp').textContent = `Decimal degrees, for example 44.3106 and -69.7795.  Latitude up to ${MAX_LAT}; ` +
+    `longitude ${MIN_WEST} to ${MAX_WEST} west (the minus sign may be left out).  The point may be outside the map.`;
+  latBox.value = lastLatText;
+  lonBox.value = lastLonText;
+  note.textContent = '';
+  remove.hidden = !goTo;
+  remove.onclick = () => { goTo = null; invalidate(); dlg.close('cancel'); };
+  for (const b of [latBox, lonBox]) b.onkeydown = (e) => e.stopPropagation();   // Typing here is not a map shortcut.
+  $('latLonCancel').onclick = () => dlg.close('cancel');
+  $('latLonGo').onclick = (e) => {
+    const r = parseLatLon(latBox.value, lonBox.value);
+    if (r.error) { e.preventDefault(); note.textContent = r.error; return; }
+    dlg.onclose = () => {
+      if (dlg.returnValue !== 'ok') return;
+      lastLatText = latBox.value.trim();
+      lastLonText = lonBox.value.trim();
+      goToLatLon(r.lat, r.lon);
+    };
+  };
+  dlg.onclose = null;
+  dlg.returnValue = '';
+  dlg.showModal();
+}
+
+/** Center the map on (lat, lon) at the current scale and mark it with the pale yellow dot. */
+function goToLatLon(lat, lon) {
+  goTo = { lat, lon };
+  centerLon = lon;
+  centerLat = lat;
+  setZoom(zoomFactor);                 // Records the view (for Prev) and redraws.
+  setStatus(`Go to:  Lat ${lat.toFixed(6)}  Lon ${lon.toFixed(6)}`);
+}
+
 function addMeasurePoint(p) {
   if (mapScale <= 0) return;
   const pt = screenToLatLon(p);
   measurePoints.push(pt);
-  if (measurePoints.length >= 2) {
+  if (measureArea) {
+    showAreaText();
+  } else if (measurePoints.length >= 2) {
     const a = measurePoints[measurePoints.length - 2];
     const feet = geodeticDistance(a.lat, a.lon, pt.lat, pt.lon) / 0.3048;
     measureTotalFeet += feet;
-    const f1 = (n) => n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    const line = `Segment ${measurePoints.length - 1}:  ${f1(feet)} ft    Total:  ${f1(measureTotalFeet)} ft`;
+    const line = `Segment ${measurePoints.length - 1}:  ${feetAndMiles(feet)}    Total:  ${feetAndMiles(measureTotalFeet)}`;
     ui.measureBox.value += (ui.measureBox.value.length > 0 ? '\n' : '') + line;
     ui.measureBox.hidden = false;
     ui.measureBox.style.top = (ui.prompt.offsetTop + ui.prompt.offsetHeight + 8) + 'px';
@@ -1107,6 +1237,7 @@ function zoomWindowClick(button, p, minPx = 3 * dpr) {
 // network file (.rgraph) that the Windows DrawMap builds.  The same search as the Windows DrawMap.
 const ROUTE_PROMPT_1 = 'Route: tap the START point.  Tap Done to finish.';
 const ROUTE_PROMPT_2 = 'Route: now tap the END point.';
+const ROUTE_PROMPT_3 = 'Route: tap the NEXT point to extend the route.  Tap Done to finish.';
 const ROUTE_PROMPT_LOADING = 'Route: downloading the road network (about 31 MB)...';
 const ROUTE_COLOR = 'rgba(0,90,255,0.82)';
 const MAX_SNAP_FEET = 3281;           // 1,000 m, as in routeworker.js.
@@ -1116,7 +1247,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=4', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=5', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1180,7 +1311,7 @@ async function toggleRoute() {
   showPrompt(ROUTE_PROMPT_LOADING);
   const ok = await ensureRouting();
   if (!routeMode) return;
-  if (ok) showPrompt(routeStart ? ROUTE_PROMPT_2 : ROUTE_PROMPT_1);
+  if (ok) showPrompt(routeStart ? ROUTE_PROMPT_2 : routeExtending ? ROUTE_PROMPT_3 : ROUTE_PROMPT_1);
   else setRouteMode(false);
 }
 
@@ -1191,6 +1322,7 @@ function setRouteMode(on) {
   if (on && zoomWindowMode) setZoomWindowMode(false);
   routeMode = on;
   routeStart = null;
+  routeExtending = false;               // A new Route starts a new route.
   ui.route.setAttribute('aria-pressed', String(on));
   ui.measureDone.hidden = !(measureMode || routeMode);
   showPrompt(on ? ROUTE_PROMPT_1 : '');
@@ -1200,7 +1332,8 @@ function setRouteMode(on) {
 }
 
 function clearRoute() {
-  routeInfo = null;
+  routeLegs = [];
+  routeExtending = false;
   routeStart = null;
   ui.routeText.textContent = '';
   ui.routeBox.hidden = true;
@@ -1212,11 +1345,13 @@ function positionRouteBox() {
 }
 
 async function routeClick(p) {
+  // First tap = start point, second = end point (then find the route); each later tap adds a leg
+  // from the current end to the point tapped.
   if (!routeReady || routeBusy || mapScale <= 0) return;
   const clicked = screenToLatLon(p);
   routeBusy = true;
   try {
-    if (!routeStart) {
+    if (!routeExtending && !routeStart) {
       const s = (await routeRequest('snap', clicked)).point;
       if (!routeMode) return;
       if (!s) {
@@ -1224,24 +1359,45 @@ async function routeClick(p) {
         return;
       }
       routeStart = s;
-      routeInfo = null;
+      routeLegs = [];
       ui.routeBox.hidden = true;
       showPrompt(ROUTE_PROMPT_2);
       invalidate();
       return;
     }
-    const info = (await routeRequest('route', { from: routeStart, to: clicked })).info;
+    const from = routeExtending ? routeLegs[routeLegs.length - 1].finish : routeStart;
+    const info = (await routeRequest('route', { from, to: clicked })).info;
     if (!routeMode) return;
+    if (routeExtending) {
+      // A further leg: if it fails, the route so far stays and another point can be tapped.
+      if (!info.found) {
+        showPrompt('Route: ' + (info.snapFailed ? info.message : 'no route to that point. ' + info.message) + '  Tap another NEXT point, or Done.');
+        return;
+      }
+      routeLegs.push(info);
+      showPrompt(ROUTE_PROMPT_3);
+      showRouteText();
+      fitRoute();
+      invalidate();
+      return;
+    }
     routeStart = null;
-    showPrompt(ROUTE_PROMPT_1);
     if (info.snapFailed) {
       showPrompt('Route: ' + info.message + '  Tap the START point again.');
       invalidate();
       return;
     }
-    routeInfo = info;
-    showRouteText(info);
-    if (info.found) fitRoute(info);
+    if (!info.found) {
+      showPrompt(ROUTE_PROMPT_1);
+      showRouteLines([['No route found.', info.message]], true);
+      invalidate();
+      return;
+    }
+    routeLegs = [info];
+    routeExtending = true;
+    showPrompt(ROUTE_PROMPT_3);
+    showRouteText();
+    fitRoute();
     invalidate();
   } catch (err) {
     showMessage('DrawMap - routing', err.message);
@@ -1258,42 +1414,78 @@ function formatTime(seconds) {
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
 }
 
-/** Miles, or feet under a tenth of a mile. */
+/** Miles, or feet under a tenth of a mile (for how far a tapped point is from the road). */
 function formatDistance(meters) {
   const miles = meters / 1609.344;
   if (miles < 0.1) return `${Math.round(meters / 0.3048).toLocaleString()} ft`;
   return `${miles.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mi`;
 }
 
-function showRouteText(info) {
-  const lines = [];
-  if (!info.found) {
-    lines.push('No route found.', info.message);
-  } else {
-    lines.push(`Fastest route:  ${formatDistance(info.meters)},  ${formatTime(info.seconds)}`);
-    lines.push(`Start ${formatDistance(info.startSnapMeters)} and end ${formatDistance(info.finishSnapMeters)} from the points tapped.`);
+/** Miles to two decimals: "1.25 mi". */
+function miles(meters) {
+  return `${(meters / 1609.344).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mi`;
+}
+
+/**
+ * The box: for each leg its distance and time (from the second leg on, also the totals), then its
+ * streets; after the first leg each street also shows the total distance from the start.  A line
+ * follows every leg.
+ */
+function showRouteText() {
+  const blocks = [];
+  let totalMeters = 0, totalSeconds = 0, n = 0;
+  routeLegs.forEach((info, leg) => {
+    const lines = [];
+    totalMeters += info.meters;
+    totalSeconds += info.seconds;
+    if (leg === 0) {
+      lines.push(`${routeLegs.length === 1 ? 'Fastest route' : 'Leg 1'}:  ${miles(info.meters)},  ${formatTime(info.seconds)}`);
+      lines.push(`Start ${formatDistance(info.startSnapMeters)} and end ${formatDistance(info.finishSnapMeters)} from the points tapped.`);
+    } else {
+      lines.push(`Leg ${leg + 1}:  ${miles(info.meters)},  ${formatTime(info.seconds)}     Total:  ${miles(totalMeters)},  ${formatTime(totalSeconds)}`);
+      lines.push(`End ${formatDistance(info.finishSnapMeters)} from the point tapped.`);
+    }
     if (info.movedToMainNetwork) {
       lines.push('(The nearest road to a tapped point is not joined to the road network;', ' the nearest joined road was used.)');
     }
     lines.push('');
-    info.steps.forEach((s, i) => lines.push(`${String(i + 1).padStart(3)}. ${s.name}  -  ${formatDistance(s.meters)}`));
+    let running = totalMeters - info.meters;
+    for (const s of info.steps) {
+      n++;
+      running += s.meters;
+      lines.push(`${String(n).padStart(3)}. ${s.name}  -  ${miles(s.meters)}` + (leg === 0 ? '' : `    Total:  ${miles(running)}`));
+    }
+    blocks.push(lines);
+  });
+  showRouteLines(blocks, false);
+}
+
+/** Show blocks of lines in the route box, with a line after each block (wrap = false), or wrapped text. */
+function showRouteLines(blocks, wrap) {
+  const box = ui.routeText;
+  box.replaceChildren();
+  for (const lines of blocks) {
+    box.append(lines.join('\n'));
+    if (!wrap) box.append(document.createElement('hr'));
   }
-  ui.routeText.textContent = lines.join('\n');
-  ui.routeText.style.whiteSpace = info.found ? 'pre' : 'pre-wrap';
+  box.style.whiteSpace = wrap ? 'pre-wrap' : 'pre';
   ui.routeBox.hidden = false;
-  ui.routeBox.scrollTop = 0;
   positionRouteBox();
+  ui.routeBox.scrollTop = ui.routeBox.scrollHeight;     // Show the newest leg.
 }
 
 /** Zoom out (keeping the scale if it already fits) so the whole route is on screen. */
-function fitRoute(info) {
+function fitRoute() {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const [lon, lat] of info.path) {
-    if (lon < minX) minX = lon;
-    if (lon > maxX) maxX = lon;
-    if (lat < minY) minY = lat;
-    if (lat > maxY) maxY = lat;
+  for (const leg of routeLegs) {
+    for (const [lon, lat] of leg.path) {
+      if (lon < minX) minX = lon;
+      if (lon > maxX) maxX = lon;
+      if (lat < minY) minY = lat;
+      if (lat > maxY) maxY = lat;
+    }
   }
+  if (minX === Infinity) return;
   computeTransform(W, H);
   const a = toScreen(minX, maxY), b = toScreen(maxX, minY);
   const m = marginPx();
@@ -1307,22 +1499,24 @@ function fitRoute(info) {
 
 function drawRoute() {
   if (routeStart) drawRouteDot(routeStart, '#32cd32');
-  if (!routeInfo || !routeInfo.found) return;
+  if (!routeLegs.length) return;
   ctx.strokeStyle = ROUTE_COLOR;
   ctx.lineWidth = 5 * dpr;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.beginPath();
-  routeInfo.path.forEach(([lon, lat], i) => {
-    const s = toScreen(lon, lat);
-    if (i === 0) ctx.moveTo(s.x + dragOffset.x, s.y + dragOffset.y); else ctx.lineTo(s.x + dragOffset.x, s.y + dragOffset.y);
-  });
-  ctx.stroke();
+  for (const leg of routeLegs) {
+    ctx.beginPath();
+    leg.path.forEach(([lon, lat], i) => {
+      const s = toScreen(lon, lat);
+      if (i === 0) ctx.moveTo(s.x + dragOffset.x, s.y + dragOffset.y); else ctx.lineTo(s.x + dragOffset.x, s.y + dragOffset.y);
+    });
+    ctx.stroke();
+  }
   ctx.lineCap = 'butt';
-  drawRouteDot(routeInfo.start, '#32cd32');
-  drawRouteDot(routeInfo.finish, '#ff0000');
+  drawRouteDot(routeLegs[0].start, '#32cd32');
+  for (let i = 0; i < routeLegs.length - 1; i++) drawRouteDot(routeLegs[i].finish, '#ffffff');   // Points between legs.
+  drawRouteDot(routeLegs[routeLegs.length - 1].finish, '#ff0000');
 }
-
 function drawRouteDot(p, color) {
   const s = toScreen(p.lon, p.lat), r = 6 * dpr;
   ctx.beginPath();
@@ -1490,6 +1684,10 @@ canvas.addEventListener('pointermove', (e) => {
     zoomMouse = p;
     invalidate();
   }
+  if (measureMode && measurePoints.length > 0 && e.pointerType === 'mouse') {   // With a mouse, the rubber band follows it.
+    measureMouse = p;
+    invalidate();
+  }
   if (!idMode) {
     const ll = screenToLatLon({ x: p.x - dragOffset.x, y: p.y - dragOffset.y });
     ui.coords.textContent = `Lat ${ll.lat.toFixed(6)}  Lon ${ll.lon.toFixed(6)}`;
@@ -1538,6 +1736,10 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointercancel', (e) => { legendClick = -1; pointerEnd(e, true); });
 canvas.addEventListener('lostpointercapture', endDrag);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// Distance, Area: the rubber-band line goes when the mouse leaves the map.
+canvas.addEventListener('pointerleave', () => {
+  if (measureMouse) { measureMouse = null; invalidate(); }
+});
 
 function endDrag() {
   if (!dragging) return;
@@ -1582,8 +1784,9 @@ document.addEventListener('keydown', (e) => {
   else if (measureMode) setMeasureMode(false);
   else if (zoomWindowMode) setZoomWindowMode(false);
   else if (dragMode) setDragMode(false);
-  else if (routeMode || routeInfo || routeStart) { setRouteMode(false); clearRoute(); }
+  else if (routeMode || routeLegs.length || routeStart || !ui.routeBox.hidden) { setRouteMode(false); clearRoute(); }
   else if (found) clearFound();
+  else if (goTo) { goTo = null; invalidate(); }          // Lat, Lon dot.
   else return;
   e.preventDefault();
 });
@@ -1601,9 +1804,11 @@ for (const b of ui.pans) {
   b.onclick = () => pan(dx, dy);
 }
 ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
-ui.measure.onclick = () => { closeToolsMenu(); if (data) setMeasureMode(!measureMode); };
+ui.measure.onclick = () => toggleMeasure(false);
+ui.area.onclick = () => toggleMeasure(true);
+ui.latLon.onclick = askLatLon;
 ui.route.onclick = () => { closeToolsMenu(); toggleRoute(); };
-// Done (on the map) ends Measure or Route; the route stays on the map until its ✕ is tapped.
+// Done (on the map) ends Distance, Area or Route; the route stays on the map until its ✕ is tapped.
 ui.measureDone.onclick = () => { if (measureMode) setMeasureMode(false); if (routeMode) setRouteMode(false); };
 ui.routeClear.onclick = () => clearRoute();
 $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT); };
@@ -1916,7 +2121,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=4');
+    const m = await import('./testhooks.js?v=5');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
@@ -1945,7 +2150,7 @@ async function start() {
 // ---- For the test page (testhooks.js) ----
 function getState() {
   return { cfg, data, zoomFactor, centerLon, centerLat, W, H, dpr, mapImageView, renderBusy, symbols: cfg ? symbolsForWorker() : null,
-    routeReady, routeMode, routeStart, routeInfo, toScreen: (lon, lat) => toScreen(lon, lat) };
+    routeReady, routeMode, routeStart, routeLegs, toScreen: (lon, lat) => toScreen(lon, lat) };
 }
 function setView(z, lon, lat) {
   if (lon !== undefined) { centerLon = lon; centerLat = lat; }
