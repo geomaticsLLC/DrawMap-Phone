@@ -102,13 +102,13 @@ export class HttpFolder {
 }
 
 /**
- * A data set published with the desktop-browser DrawMap site (geomaticsllc.github.io/drawmap/data/<name>/,
+ * A data set published with the desktop-browser DrawMap site (geomaticsllc.github.io/DrawMap/data/<name>/,
  * letters, digits, - and _ only).  This phone version has no data of its own: it reads the same
  * files, so both sites always show the same data.
  */
 export function sampleFolder(name) {
   if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`"${name}" is not a sample data name.`);
-  return new HttpFolder(new URL(`/drawmap/data/${name}/`, location.href).href, name, true);
+  return new HttpFolder(new URL(`/DrawMap/data/${name}/`, location.href).href, name, true);
 }
 
 export const canPickFolder = typeof window !== 'undefined' && 'showDirectoryPicker' in window;

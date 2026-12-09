@@ -92,9 +92,9 @@ while ($listener.IsListening) {
         $resp.AddHeader('Cache-Control', 'no-store')
         $path = [Uri]::UnescapeDataString($req.Url.AbsolutePath)
         if ($path.Split('/') -contains '..') { $resp.StatusCode = 403 }
-        elseif ($path.StartsWith('/drawmap/data/')) {
-            # The sample data, as on GitHub Pages where it is read from the drawmap site.
-            $full = Join-Path $SampleData ($path.Substring('/drawmap/data/'.Length).Replace('/', '\'))
+        elseif ($path.StartsWith('/DrawMap/data/')) {
+            # The sample data, as on GitHub Pages where it is read from the DrawMap site.
+            $full = Join-Path $SampleData ($path.Substring('/DrawMap/data/'.Length).Replace('/', '\'))
             if (Test-Path -LiteralPath $full -PathType Leaf) {
                 $type = if ($full.EndsWith('.json')) { 'application/json' } else { 'application/octet-stream' }
                 Send-File $req $resp $full $type
