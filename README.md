@@ -24,6 +24,14 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
 
+- Find Street (on the **Tools** menu): type a street name, or part of one, and tap **Find**. One match zooms straight to it; several are listed, and a tap on a row zooms there. The
+  street is highlighted in yellow until the next Find.
+- Find Intersection (on the **Tools** menu): type two street names separated by `&`, for example
+  `MAIN ST & ELM`, to zoom to where they meet. One name lists every intersection on that street.
+- Bookmarks (on the **Tools** menu): save the current map view under a name and zoom back to it
+  later with one tap. Bookmarks are kept between sessions, so they are still there the next time
+  you open the page on the same phone and browser.
+
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Box, ID and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists Find Street, Find Intersection, Route,
 Lat, Lon, Distance, Area, Bookmarks, Open Folder and the help. A tool that is on (Route, Distance,
@@ -42,7 +50,7 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 ## Data
 
 This site has no map data of its own. `?data=maine` reads the files published with the DrawMap web
-page (`drawmap/data/maine/`, listed in its `files.json`), so both sites always show the same data:
+page (`DrawMap/data/maine/`, listed in its `files.json`), so both sites always show the same data:
 update the data there only. The phone downloads the .shp and .shx files (about 70 MB for Maine), so
 Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece at a time.
 
@@ -56,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File tools\devserver.ps1 -Port 8768
 ```
 
 Then open http://localhost:8768/?data=maine. The test server serves the sample data from
-`..\DrawMapWeb\data` at `/drawmap/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
+`..\DrawMapWeb\data` at `/DrawMap/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
 After changing a .js or .css file, run `tools\set-version.ps1 <n>` with a new number so phones load the
