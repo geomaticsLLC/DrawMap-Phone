@@ -14,11 +14,12 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Show the whole map | **Full** |
 | Zoom to an area | **Box**, then drag a box over the area. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
-| See a feature's record | **ID**, then tap near a road or a point. Tap **ID** again to stop. You can still drag the map in ID mode. |
-| Fastest route | **Tools ▾** → **Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. Tap **Done** to finish; **✕** removes the route. |
-| Go to a latitude and longitude | **Tools ▾** → **Lat, Lon…**, type them and tap **Go to**: the map centers there with a yellow dot. Latitude up to 45 and longitude 65 to 72 west (the minus sign may be left out). **Remove dot** in the same box removes it. |
-| Measure distances | **Tools ▾** → **Distance**, then tap the points one after another (feet and miles). Tap **Done** to finish. |
-| Measure an area | **Tools ▾** → **Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
+| See a feature's record | **Tools ▾** → **ID** (at the bottom of the list), then tap near a road or a point. Choose **ID** again to stop. You can still drag the map in ID mode. |
+| Fastest route | **Tools ▾** → **Find Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. Tap **Done** to finish; **✕** removes the route. |
+| Go to a latitude and longitude | **Tools ▾** → **Go to Lat Lon…**, type them and tap **Go to**: the map centers there with a yellow dot. Latitude up to 45 and longitude 65 to 72 west (the minus sign may be left out). **Remove dot** in the same box removes it. |
+| Measure distances | **Tools ▾** → **Measure Distance**, then tap the points one after another (feet and miles). Tap **Done** to finish. |
+| Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
+| Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
 
@@ -33,16 +34,17 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
   drops and its latitude and longitude (for example `43.49260, -70.45340`) appear in the search
   box at the top; tap them in the panel below to copy them. On a computer, right-click the spot
   instead and click the first line of the menu. Then in DrawMap Phone tap **Tools ▾** →
-  **Lat, Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
+  **Go to Lat Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
-The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Box, ID and **Tools ▾** (on narrow
-phones Prev and Next show only their arrows). Tools lists Find Street, Find Intersection, Route,
-Lat, Lon, Distance, Area, Bookmarks, Open Folder and the help. A tool that is on (Route, Distance,
-Area) has a check mark in the list.
+The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Box and **Tools ▾** (on narrow
+phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
+Find Route; Go to Lat Lon, Measure Distance, Measure Area; Launch Google Map, Bookmarks;
+Open Folder and the help; and ID. A tool that is on (Find Route, Measure Distance, Measure Area,
+ID) has a check mark in the list.
 
-Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
-It is downloaded the first time Route is chosen, not when the map opens.
+Find Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
+It is downloaded the first time Find Route is chosen, not when the map opens.
 
 Bookmarks, the layers turned off in the legend and the last map view are kept in the phone's
 browser, one set per data set. The map opens where you left it. They are not shared with the

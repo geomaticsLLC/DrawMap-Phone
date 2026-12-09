@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>DrawMap Phone</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css?v=10">
+  <link rel="stylesheet" href="css/app.css?v=11">
 </head>
 <body>
   <div id="toolbar" role="toolbar" aria-label="Map tools">
-   <!-- One row: the map view, ID and the Tools list. -->
+   <!-- One row: the map view and the Tools list. -->
    <div class="tbrow btnRow" id="viewRow">
     <button id="btnFull" title="Show the whole map again" disabled>Full</button>
     <button id="btnZoomIn" class="icon" aria-label="Zoom in" title="Zoom in (or pinch, or double-tap the map)" disabled>&#xFF0B;</button>
@@ -22,19 +22,23 @@
     <button id="btnPrev" aria-label="Previous view" title="Show the previous map view again" disabled>&#9664;<span class="wideOnly"> Prev</span></button>
     <button id="btnNext" aria-label="Next view" title="Go forward again to the view shown before Prev" disabled><span class="wideOnly">Next </span>&#9654;</button>
     <button id="btnZoomWindow" class="toggle" aria-pressed="false" title="Zoom to a box: drag a box over the area to show" disabled>Box</button>
-    <button id="btnId" class="toggle id" aria-pressed="false" title="Identify: then tap near a symbol to see its record" disabled>ID</button>
     <span class="menuWrap" id="toolsWrap">
-      <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="Find Street, Find Intersection, Route, Lat, Lon, Distance, Area and Bookmarks">Tools &#9662;</button>
+      <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="Find Street, Find Intersection, Find Route, Go to Lat Lon, Measure Distance, Measure Area, Launch Google Map, Bookmarks and ID">Tools &#9662;</button>
       <div id="toolsMenu" class="dropMenu" role="menu" hidden>
         <div id="findItems"><!-- One Find item per layer with LOOKUP_FIELDS (app.js). --></div>
-        <button id="btnRoute" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled hidden>Route</button>
-        <button id="btnLatLon" class="menuItem" role="menuitem" disabled>Lat, Lon&hellip;</button>
-        <button id="btnMeasure" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Distance</button>
-        <button id="btnArea" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Area</button>
+        <button id="btnRoute" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled hidden>Find Route</button>
+        <hr>
+        <button id="btnLatLon" class="menuItem" role="menuitem" disabled>Go to Lat Lon&hellip;</button>
+        <button id="btnMeasure" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Measure Distance</button>
+        <button id="btnArea" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Measure Area</button>
+        <hr>
+        <button id="btnGoogle" class="menuItem" role="menuitem" disabled>Launch Google Map</button>
         <button id="btnBookmarks" class="menuItem" role="menuitem" aria-haspopup="menu" aria-expanded="false" disabled>Bookmarks &#9656;</button>
         <hr>
         <button id="btnOpen" class="menuItem" role="menuitem">Open Folder&hellip; <span class="note">(computers only)</span></button>
         <button id="btnHelp" class="menuItem" role="menuitem">How to use DrawMap Phone</button>
+        <hr>
+        <button id="btnId" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>ID</button>
         <button id="btnDrag" class="toggle" aria-pressed="false" hidden disabled>Drag</button>
       </div>
       <div id="bmMenu" class="dropMenu" role="menu" hidden><!-- Filled by app.js. --></div>
@@ -139,6 +143,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=10';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=10';
-import { geodeticDistance } from './geo.js?v=10';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=10';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=11';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=11';
+import { geodeticDistance } from './geo.js?v=11';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=11';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -36,18 +36,19 @@ const HELP_TEXT =
   'Full: shows the whole map again.\n' +
   'Box: drag a box over the area to zoom to it.\n' +
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
-  'ID: then tap near a road or a point to see its record.  Tap ID again to stop.\n' +
   'Tools ▾ opens a list:\n' +
   '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
-  '  Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed in miles.  ' +
+  '  Find Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed in miles.  ' +
   'Each further tap adds a leg, listed after a line with the running total.  ' +
   'Tap Done to finish; ✕ removes the route.  The road network (about 31 MB) is downloaded the first time.\n' +
-  '  Lat, Lon: type a latitude and longitude; Go to centers the map there with a yellow dot.\n' +
-  '  Distance: tap the points one after another; the distances are listed in feet and miles.  Tap Done to finish.\n' +
-  '  Area: tap the corners of an area; it is shaded and its area is shown in square feet, acres and square miles.  Tap Done to finish.\n' +
+  '  Go to Lat Lon: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
+  '  Measure Distance: tap the points one after another; the distances are listed in feet and miles.  Tap Done to finish.\n' +
+  '  Measure Area: tap the corners of an area; it is shaded and its area is shown in square feet, acres and square miles.  Tap Done to finish.\n' +
+  '  Launch Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
   '  Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
   'Bookmarks are kept in this browser on this phone.\n' +
-  '  Open Folder (computers only), and this help.';
+  '  Open Folder (computers only), and this help.\n' +
+  '  ID: then tap near a road or a point to see its record.  Choose ID again to stop.';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('map');
@@ -59,14 +60,14 @@ const ui = {
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'),
   route: $('btnRoute'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
-  area: $('btnArea'), latLon: $('btnLatLon'),
+  area: $('btnArea'), latLon: $('btnLatLon'), google: $('btnGoogle'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=10', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=11', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -370,7 +371,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.bookmarks, ui.route, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.bookmarks, ui.google, ui.route, ...ui.pans]) b.disabled = !loaded;
   for (const b of ui.findItems.children) b.disabled = !loaded;
   recordView();
   updateHistoryButtons();
@@ -1235,10 +1236,10 @@ function zoomWindowClick(button, p, minPx = 3 * dpr) {
 // ---- Route ----
 // Fastest route between two tapped points on the roads of ROADS_SHAPEFILE, read from the road
 // network file (.rgraph) that the Windows DrawMap builds.  The same search as the Windows DrawMap.
-const ROUTE_PROMPT_1 = 'Route: tap the START point.  Tap Done to finish.';
-const ROUTE_PROMPT_2 = 'Route: now tap the END point.';
-const ROUTE_PROMPT_3 = 'Route: tap the NEXT point to extend the route.  Tap Done to finish.';
-const ROUTE_PROMPT_LOADING = 'Route: downloading the road network (about 31 MB)...';
+const ROUTE_PROMPT_1 = 'Find Route: tap the START point.  Tap Done to finish.';
+const ROUTE_PROMPT_2 = 'Find Route: now tap the END point.';
+const ROUTE_PROMPT_3 = 'Find Route: tap the NEXT point to extend the route.  Tap Done to finish.';
+const ROUTE_PROMPT_LOADING = 'Find Route: downloading the road network (about 31 MB)...';
 const ROUTE_COLOR = 'rgba(0,90,255,0.82)';
 const MAX_SNAP_FEET = 3281;           // 1,000 m, as in routeworker.js.
 
@@ -1247,7 +1248,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=10', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=11', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1355,7 +1356,7 @@ async function routeClick(p) {
       const s = (await routeRequest('snap', clicked)).point;
       if (!routeMode) return;
       if (!s) {
-        showPrompt(`Route: no drivable road within ${MAX_SNAP_FEET.toLocaleString()} ft of that point.  Tap the START point again.`);
+        showPrompt(`Find Route: no drivable road within ${MAX_SNAP_FEET.toLocaleString()} ft of that point.  Tap the START point again.`);
         return;
       }
       routeStart = s;
@@ -1371,7 +1372,7 @@ async function routeClick(p) {
     if (routeExtending) {
       // A further leg: if it fails, the route so far stays and another point can be tapped.
       if (!info.found) {
-        showPrompt('Route: ' + (info.snapFailed ? info.message : 'no route to that point. ' + info.message) + '  Tap another NEXT point, or Done.');
+        showPrompt('Find Route: ' + (info.snapFailed ? info.message : 'no route to that point. ' + info.message) + '  Tap another NEXT point, or Done.');
         return;
       }
       routeLegs.push(info);
@@ -1383,7 +1384,7 @@ async function routeClick(p) {
     }
     routeStart = null;
     if (info.snapFailed) {
-      showPrompt('Route: ' + info.message + '  Tap the START point again.');
+      showPrompt('Find Route: ' + info.message + '  Tap the START point again.');
       invalidate();
       return;
     }
@@ -1803,7 +1804,7 @@ for (const b of ui.pans) {
   const [dx, dy] = b.dataset.pan.split(',').map(Number);
   b.onclick = () => pan(dx, dy);
 }
-ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
+ui.id.onclick = () => { closeToolsMenu(); if (data && !idBusy) setIdMode(!idMode); };
 ui.measure.onclick = () => toggleMeasure(false);
 ui.area.onclick = () => toggleMeasure(true);
 ui.latLon.onclick = askLatLon;
@@ -2070,6 +2071,24 @@ ui.tools.onclick = () => {
 };
 // Bookmarks (in the Tools list) replaces the list with the bookmark list.
 ui.bookmarks.onclick = () => { if (!data) return; closeToolsMenu(); openBookmarkMenu(); };
+
+/**
+ * Launch Google Map: the Google Maps address for the center of this view at about the same scale
+ * (the same as DrawMap Web).  Google's zoom level z shows 156543.03392 * cos(lat) / 2^z meters per
+ * CSS pixel; Google takes whole levels only, so the nearest one is used (within about 1.4 times).
+ */
+function googleMapUrl() {
+  const mpp = metersPerPixel() * dpr;
+  const lat = Math.max(-85, Math.min(85, centerLat));
+  let z = mpp > 0 ? Math.log2(156543.03392 * Math.cos(lat * Math.PI / 180) / mpp) : 15;
+  z = Math.max(1, Math.min(21, Math.round(z)));
+  return `https://www.google.com/maps/@${lat.toFixed(6)},${centerLon.toFixed(6)},${z}z`;
+}
+ui.google.onclick = () => {
+  if (!data) return;
+  closeToolsMenu();
+  window.open(googleMapUrl(), '_blank', 'noopener');
+};
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('#toolsWrap')) return;
   if (!ui.toolsMenu.hidden) closeToolsMenu();
@@ -2121,7 +2140,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=10');
+    const m = await import('./testhooks.js?v=11');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
