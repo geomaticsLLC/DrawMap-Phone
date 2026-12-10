@@ -269,9 +269,9 @@ dialog .buttons button { min-height: 40px; font-size: 15px; }
 #latLonRemove[hidden] { display: none; }
 
 /* Manage Markups: a small panel at the upper right of the map. */
-#mkPanel { position: absolute; top: 8px; right: 8px; width: 280px; max-width: calc(100% - 16px); background: #fff; border: 1px solid #888; box-shadow: 0 4px 16px rgba(0,0,0,0.25); display: flex; flex-direction: column; z-index: 5; }
+#mkPanel { position: fixed; left: 0; top: 0; width: 280px; max-width: calc(100% - 16px); background: #fff; border: 1px solid #888; box-shadow: 0 4px 16px rgba(0,0,0,0.25); display: flex; flex-direction: column; z-index: 50; }
 #mkPanel[hidden] { display: none; }
-#mkPanel .mkHead { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 10px; background: #f0f0f0; border-bottom: 1px solid #ccc; font-weight: 600; }
+#mkPanel .mkHead { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 10px; background: #f0f0f0; border-bottom: 1px solid #ccc; font-weight: 600; cursor: move; touch-action: none; user-select: none; }
 #mkPanel .mkHead button { border: 0; background: none; font: inherit; padding: 6px 10px; }
 #mkList { max-height: 35vh; min-height: 48px; overflow-y: auto; }
 #mkList .mkRow { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; padding: 9px 10px; }
