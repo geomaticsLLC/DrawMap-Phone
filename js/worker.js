@@ -7,7 +7,7 @@
 // Coordinates follow the desktop DrawMap: X = Lon, Y = Lat; Shape files in UTM are converted
 // with the zone from the .PRJ file (zone 19 if none); a pair is UTM when Y > 90 and |X| > 180.
 
-import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=12';
+import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=13';
 
 const WHOLE_WORLD = { minX: -180, minY: -90, maxX: 180, maxY: 90 };
 const CHUNK = 8 * 1024 * 1024;          // Bytes read from a Shape file at a time.
@@ -30,6 +30,8 @@ self.onmessage = async (e) => {
     else if (m.type === 'addressFind') addressFind(m);
     else if (m.type === 'addressPoint') addressPoint(m);
     else if (m.type === 'addressTest') addressTest(m);
+    else if (m.type === 'labelBuild') await labelBuild(m);
+    else if (m.type === 'labelTest') labelTest(m);
     else if (m.type === 'renderTest') renderTest(m);
     else if (m.type === 'idTest') await idTest(m);
   } catch (err) {
@@ -409,7 +411,217 @@ function drawMap(v, symbols, background) {
     if (L.isLine) drawLines(ctx, L, v, s.sizePx, s.color);
     else stampPoints(ctx, L, v, s.sizePx, s.color, L.symbolType);
   }
+  // Labels on top of every layer (LAYERn_LABEL_FIELDS), below their LABEL_SCALE.
+  for (let k = layers.length - 1; k >= 0; k--) {
+    const L = layers[k], s = symbols[k];
+    if (s.hidden || !s.label || !L.labels || feetPerInch(v, s.label.dpi) >= s.label.scale) continue;
+    drawLabels(ctx, L, v, s.label.dpi);
+  }
   return canvas;
+}
+
+// ======================================================================================
+// Labels along the lines (LAYERn_LABEL_FIELDS): the same rules as MainForm.Labels.vb in the
+// Windows DrawMap.  The text is the fields joined with spaces, read from the DBF file once
+// (labelBuild).  A "run" is a stretch of a line whose pieces all point within LABEL_TURN_DEG of
+// its first piece and lie inside the image; a run long enough for its text is a candidate,
+// centered just above the run's chord, turned to its direction and kept upright.  Longest runs first; a
+// candidate is left out when its box overlaps a placed label, or the same text is placed less
+// than LABEL_REPEAT_IN (or twice the text's width) away.  Dark gray with a white halo.
+const LABEL_POINTS = 8;
+const LABEL_TURN_DEG = 20;
+const LABEL_REPEAT_IN = 3;
+const METERS_PER_DEGREE = 111320;
+
+/** Ground feet shown by one inch of screen (dpi device pixels per inch). */
+function feetPerInch(v, dpi) {
+  return v.ky > 0 ? (METERS_PER_DEGREE / v.ky / 0.3048) * dpi : Infinity;
+}
+
+async function labelBuild(m) {
+  const t0 = performance.now();
+  const L = layers[m.layerIndex];
+  L.labels = null;
+  if (!L.isLine) throw new Error(`${L.name}_LABEL_FIELDS: ${L.displayName} is not a line layer.`);
+  if (!L.dbf) throw new Error(`The .DBF file of ${L.displayName} was not found beside the Shape file.`);
+  const src = openSource(L.dbf);
+  if (!L.dbfHeader) L.dbfHeader = await readDbfHeader(src, L.cpg);
+  const hd = L.dbfHeader;
+  const fields = m.fields.map((name) => {
+    const f = hd.fields.find((x) => x.name.toUpperCase() === name.toUpperCase());
+    if (!f) throw new Error(`${L.displayName}: the .DBF file has no field "${name}" (${L.name}_LABEL_FIELDS).`);
+    return f;
+  });
+  const featOf = new Int32Array(hd.numRecords + 1).fill(-1);
+  for (let i = 0; i < L.featRec.length; i++) if (L.featRec[i] <= hd.numRecords) featOf[L.featRec[i]] = i;
+  const text = (buf, o, f) => hd.decoder.decode(buf.subarray(o + f.offset, o + f.offset + f.length)).replace(/\0/g, '').trim();
+  const labels = new Array(L.featRec.length).fill(null), same = new Map();
+  const reader = new SequentialReader(src, hd.headerLength);
+  let withText = 0;
+  for (let r = 1; r <= hd.numRecords; r++) {
+    if (!(await reader.ensure(hd.recordLength))) break;
+    const buf = reader.buf, o = reader.off;
+    reader.off += hd.recordLength;
+    const fi = featOf[r];
+    if (fi < 0 || buf[o] === 0x2a) continue;               // Not loaded, or marked deleted.
+    let t = fields.map((f) => text(buf, o, f)).filter((x) => x.length > 0).join(' ');
+    if (!t) continue;
+    const s = same.get(t);
+    if (s) t = s; else same.set(t, t);
+    labels[fi] = t;
+    withText++;
+  }
+  L.labels = labels;
+  self.postMessage({ type: 'labelBuilt', id: m.id, features: labels.length, withText, ms: performance.now() - t0 });
+}
+
+function labelFont(dpi) {
+  return `${(LABEL_POINTS * dpi) / 72}px Arial, Helvetica, sans-serif`;
+}
+
+/** The labels to draw for layer L in view v: [{text, x, y, angle (degrees), width, height}]. */
+function placeLabels(L, v, dpi, measure) {
+  const W = v.width, H = v.height, { ox, oy, kx, ky } = v;
+  const pad = (4 * dpi) / 96, edge = 2, cosTurn = Math.cos((LABEL_TURN_DEG * Math.PI) / 180);
+  const c = L.coords, ps = L.partStart, fp = L.featPart, fb = L.featBox, labels = L.labels;
+  const sizes = new Map(), cands = [];
+  for (let f = 0; f < L.featRec.length; f++) {
+    const t = labels[f];
+    if (!t) continue;
+    const b = 4 * f;
+    if (ox + fb[b + 2] * kx < 0 || ox + fb[b] * kx > W || oy - fb[b + 1] * ky < 0 || oy - fb[b + 3] * ky > H) continue;
+    let sz = sizes.get(t);
+    if (!sz) { sz = measure(t); sizes.set(t, sz); }
+    const need = sz.w + 2 * pad;
+    for (let p = fp[f]; p < fp[f + 1]; p++) {
+      const s = ps[p], n = ps[p + 1] - s;
+      if (n < 2) continue;
+      const xs = new Float64Array(n), ys = new Float64Array(n);
+      for (let q = 0; q < n; q++) { xs[q] = ox + c[2 * (s + q)] * kx; ys[q] = oy - c[2 * (s + q) + 1] * ky; }
+      const inside = (q) => xs[q] >= edge && xs[q] <= W - edge && ys[q] >= edge && ys[q] <= H - edge;
+      let a = 0;
+      while (a < n - 1) {
+        // Start a run at the first piece from a with length and both ends inside.
+        const dx0 = xs[a + 1] - xs[a], dy0 = ys[a + 1] - ys[a], l0 = Math.hypot(dx0, dy0);
+        if (l0 <= 0 || !inside(a) || !inside(a + 1)) { a++; continue; }
+        const ux = dx0 / l0, uy = dy0 / l0;
+        let e = a + 1;
+        while (e < n - 1 && inside(e + 1)) {
+          const dx = xs[e + 1] - xs[e], dy = ys[e + 1] - ys[e], l = Math.hypot(dx, dy);
+          if (l > 0 && (dx * ux + dy * uy) / l < cosTurn) break;
+          e++;
+        }
+        const cx = xs[e] - xs[a], cy = ys[e] - ys[a], chord = Math.hypot(cx, cy);
+        if (chord >= need) {
+          let ang = (Math.atan2(cy, cx) * 180) / Math.PI;
+          if (ang > 90) ang -= 180;
+          if (ang < -90) ang += 180;
+          // Just above the line (beside it when steep), so the line does not run through the text.
+          const off = sz.h / 2 + pad / 2, rad = (ang * Math.PI) / 180;
+          cands.push({ text: t, x: (xs[a] + xs[e]) / 2 + Math.sin(rad) * off, y: (ys[a] + ys[e]) / 2 - Math.cos(rad) * off, angle: ang, len: chord, width: sz.w, height: sz.h });
+        }
+        a = e;
+      }
+    }
+  }
+  // Longest runs first; ties in a fixed order so the same view always gives the same labels.
+  cands.sort((p, q) => q.len - p.len || p.x - q.x || p.y - q.y);
+  const placed = [], repeatPx = LABEL_REPEAT_IN * dpi;
+  for (const cd of cands) {
+    if (labelCorners(cd, pad).some(([x, y]) => x < 0 || y < 0 || x > W || y > H)) continue;
+    const minRepeat = Math.max(repeatPx, 2 * cd.width);
+    let ok = true;
+    for (const o of placed) {
+      if (o.text === cd.text && (o.x - cd.x) ** 2 + (o.y - cd.y) ** 2 < minRepeat * minRepeat) { ok = false; break; }
+      if (labelsOverlap(cd, o, pad)) { ok = false; break; }
+    }
+    if (ok) placed.push({ text: cd.text, x: cd.x, y: cd.y, angle: cd.angle, width: cd.width, height: cd.height });
+  }
+  return placed;
+}
+
+/** The corners of a label's box, grown by pad on every side. */
+function labelCorners(lp, pad) {
+  const a = (lp.angle * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
+  const hw = lp.width / 2 + pad, hh = lp.height / 2 + pad / 2;
+  return [[lp.x - ux * hw + uy * hh, lp.y - uy * hw - ux * hh], [lp.x + ux * hw + uy * hh, lp.y + uy * hw - ux * hh],
+    [lp.x + ux * hw - uy * hh, lp.y + uy * hw + ux * hh], [lp.x - ux * hw - uy * hh, lp.y - uy * hw + ux * hh]];
+}
+
+/** Do two labels' boxes (grown by pad) overlap?  Separating axis test on the 4 edge directions. */
+function labelsOverlap(p, q, pad) {
+  const reach = (p.width + q.width) / 2 + 2 * pad + (p.height + q.height) / 2;
+  if ((p.x - q.x) ** 2 + (p.y - q.y) ** 2 > reach * reach) return false;     // Far apart.
+  const a = labelCorners(p, pad), b = labelCorners(q, pad);
+  for (const box of [a, b]) {
+    for (let e = 0; e < 2; e++) {
+      const ax = box[e + 1][0] - box[e][0], ay = box[e + 1][1] - box[e][1];
+      let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+      for (const [x, y] of a) { const d = x * ax + y * ay; minA = Math.min(minA, d); maxA = Math.max(maxA, d); }
+      for (const [x, y] of b) { const d = x * ax + y * ay; minB = Math.min(minB, d); maxB = Math.max(maxB, d); }
+      if (maxA < minB || maxB < minA) return false;
+    }
+  }
+  return true;
+}
+
+function drawLabels(ctx, L, v, dpi) {
+  const em = (LABEL_POINTS * dpi) / 72;
+  ctx.font = labelFont(dpi);
+  const placed = placeLabels(L, v, dpi, (t) => ({ w: ctx.measureText(t).width, h: em }));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = (3 * dpi) / 96;
+  ctx.strokeStyle = 'rgb(255,255,255)';
+  ctx.fillStyle = 'rgb(40,40,40)';
+  for (const lp of placed) {
+    ctx.save();
+    ctx.translate(lp.x, lp.y);
+    ctx.rotate((lp.angle * Math.PI) / 180);
+    ctx.strokeText(lp.text, 0, 0);
+    ctx.fillText(lp.text, 0, 0);
+    ctx.restore();
+  }
+}
+
+/**
+ * Test mode: place the labels of layer m.layerIndex in m.n views at 150 feet to the inch, each
+ * centered on a line spread through the layer.  Counts and timings only (no texts).
+ */
+function labelTest(m) {
+  const L = layers[m.layerIndex], dpi = 96, W = 1600, H = 1000, pad = (4 * dpi) / 96;
+  const canvas = new OffscreenCanvas(8, 8), ctx = canvas.getContext('2d');
+  ctx.font = labelFont(dpi);
+  const em = (LABEL_POINTS * dpi) / 72, measure = (t) => ({ w: ctx.measureText(t).width, h: em });
+  const out = { views: 0, placed: 0, minPerView: Infinity, maxPerView: 0, emptyViews: 0, overlaps: 0, repeatsTooClose: 0, outside: 0, maxPlaceMs: 0 };
+  const step = Math.max(1, Math.floor(L.featRec.length / m.n));
+  for (let f = 0; f < L.featRec.length && out.views < m.n; f += step) {
+    const b = 4 * f, lon = (L.featBox[b] + L.featBox[b + 2]) / 2, lat = (L.featBox[b + 1] + L.featBox[b + 3]) / 2;
+    const ky = METERS_PER_DEGREE / ((150 * 0.3048) / dpi), kx = ky * Math.cos((lat * Math.PI) / 180);
+    const v = { kx, ky, ox: W / 2 - lon * kx, oy: H / 2 + lat * ky, width: W, height: H };
+    const t0 = performance.now();
+    const placed = placeLabels(L, v, dpi, measure);
+    out.maxPlaceMs = Math.max(out.maxPlaceMs, Math.round(performance.now() - t0));
+    out.views++;
+    out.placed += placed.length;
+    if (placed.length === 0) out.emptyViews++;
+    out.minPerView = Math.min(out.minPerView, placed.length);
+    out.maxPerView = Math.max(out.maxPerView, placed.length);
+    for (let i = 0; i < placed.length; i++) {
+      if (labelCorners(placed[i], pad).some(([x, y]) => x < 0 || y < 0 || x > W || y > H)) out.outside++;
+      for (let j = i + 1; j < placed.length; j++) {
+        if (labelsOverlap(placed[i], placed[j], pad)) out.overlaps++;
+        if (placed[i].text === placed[j].text) {
+          const r = Math.max(LABEL_REPEAT_IN * dpi, 2 * placed[i].width);
+          if ((placed[i].x - placed[j].x) ** 2 + (placed[i].y - placed[j].y) ** 2 < r * r - 0.001) out.repeatsTooClose++;
+        }
+      }
+    }
+  }
+  out.avgPerView = out.views ? Math.round((10 * out.placed) / out.views) / 10 : 0;
+  out.pass = out.views > 0 && out.placed > 0 && out.overlaps === 0 && out.repeatsTooClose === 0 && out.outside === 0;
+  self.postMessage({ type: 'labelTestResult', id: m.id, result: out });
 }
 
 /**

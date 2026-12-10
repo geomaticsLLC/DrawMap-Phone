@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=12';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=12';
-import { geodeticDistance } from './geo.js?v=12';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=12';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=13';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=13';
+import { geodeticDistance } from './geo.js?v=13';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=13';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -68,7 +68,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=12', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=13', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -134,6 +134,7 @@ let routeLegs = [];                   // The legs of the route shown (see route(
 let routeExtending = false;           // The next tap adds a leg to routeLegs.
 let routeLoadId = 0;                  // Stops an older folder's network from being used.
 let found = null;                                         // Features found with the lookup box (highlighted).
+let labelsVersion = 0;                                    // Raised when a layer's label texts arrive.
 let loadStatus = '';                                      // Status bar text after loading.
 let zoomWindowMode = false, zoomCornerSet = false, zoomCorner = null, zoomMouse = { x: 0, y: 0 };
 let bookmarkKey = '';                 // localStorage key of the open data folder's bookmarks (see Bookmarks).
@@ -270,6 +271,7 @@ async function loadLayers(c) {
   setupRouting(c);
   showFullExtent();
   restoreLastView();
+  loadLabels();
 }
 
 function resetMap() {
@@ -407,13 +409,13 @@ function currentView(margin, shift) {
     kx, ky: mapScale,
     ox: offsetX - box.minX * kx + margin + shift.x,
     oy: offsetY + box.maxY * mapScale + margin + shift.y,
-    width: W + 2 * margin, height: H + 2 * margin, dpr, vis: layerVisible.map((v) => (v ? 1 : 0)).join(''),
+    width: W + 2 * margin, height: H + 2 * margin, dpr, vis: layerVisible.map((v) => (v ? 1 : 0)).join(''), labels: labelsVersion,
   };
 }
 
 function sameView(a, b) {
   return a && b && a.ox === b.ox && a.oy === b.oy && a.kx === b.kx && a.ky === b.ky &&
-    a.width === b.width && a.height === b.height && a.dpr === b.dpr && a.vis === b.vis;
+    a.width === b.width && a.height === b.height && a.dpr === b.dpr && a.vis === b.vis && a.labels === b.labels;
 }
 
 function targetView() {
@@ -439,7 +441,26 @@ function dotPixels(k) {
 }
 
 function symbolsForWorker() {
-  return cfg.layers.map((lc, k) => ({ sizePx: dotPixels(k), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerVisible(k) }));
+  return cfg.layers.map((lc, k) => ({ sizePx: dotPixels(k), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerVisible(k),
+    label: lc.labelFields.length ? { scale: lc.labelScale, dpi: 96 * dpr } : null }));
+}
+
+/** Labels (LAYERn_LABEL_FIELDS): the worker reads each layer's texts once; the map is then redrawn. */
+async function loadLabels() {
+  const loadedData = data;
+  for (let k = 0; k < cfg.layers.length; k++) {
+    const lc = cfg.layers[k];
+    if (!lc.labelFields.length || !data.layers[k].isLine) continue;
+    try {
+      await request('labelBuild', { layerIndex: k, fields: lc.labelFields });
+    } catch (err) {
+      if (data === loadedData) showMessage('Labels', err.message);
+      continue;
+    }
+    if (data !== loadedData) return;               // Another folder was opened meanwhile.
+    labelsVersion++;
+    invalidate();
+  }
 }
 
 // ======================================================================================
@@ -1249,7 +1270,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=12', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=13', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2141,7 +2162,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=12');
+    const m = await import('./testhooks.js?v=13');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
