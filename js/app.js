@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=23';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=23';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=23';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=23';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=24';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=24';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=24';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=24';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -37,7 +37,7 @@ const HELP_TEXT =
   'Window: drag a box over the area to zoom to it.\n' +
   'Drag: turns the other tools off, so a finger on the map only moves it; tap Drag again to stop.\n' +
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
-  'Show my location (the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
+  'Show my location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
   'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
   'Tools ▾ opens a list:\n' +
   '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
@@ -74,7 +74,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=23', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=24', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -388,6 +388,7 @@ function setZoom(z) {
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
   for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.route, ...ui.pans]) b.disabled = !loaded;
   $('btnLocate').hidden = !loaded;
+  $('btnLocateMenu').disabled = !loaded;
   for (const b of ui.findItems.children) b.disabled = !loaded;
   recordView();
   updateHistoryButtons();
@@ -1340,7 +1341,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=23', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=24', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2477,6 +2478,7 @@ function drawMyLocation() {
   ctx.stroke();
 }
 $('btnLocate').onclick = showMyLocation;
+$('btnLocateMenu').onclick = () => { closeToolsMenu(); showMyLocation(); };
 // ---- Tools: the drop-down list of Find, Route, Measure, Bookmarks, Open Folder and the help ----
 function openToolsMenu() {
   closeBookmarkMenu();
@@ -2566,7 +2568,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=23');
+    const m = await import('./testhooks.js?v=24');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
