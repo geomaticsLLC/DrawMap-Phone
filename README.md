@@ -43,6 +43,12 @@ Find Route; Go to Lat Lon, Measure Distance, Measure Area; Launch Google Map, Bo
 Open Folder and the help; and ID. A tool that is on (Find Route, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
+Street names are shown along the roads, in black, when you zoom in to 500 feet to the inch on
+the screen or closer. To keep the map readable, labels go on the longest straight stretches, overlapping
+labels are left out, and a name is not repeated within about 3 inches. The layer settings are
+`LAYERn_LABEL_FIELDS` (for example `StreetName,Suffix`, joined with spaces) and
+`LAYERn_LABEL_SCALE` (feet to the inch: 500 for Maine, default 200), as in the DrawMap web page.
+
 Find Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
 It is downloaded the first time Find Route is chosen, not when the map opens.
 
@@ -58,7 +64,9 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 This site has no map data of its own. `?data=maine` reads the files published with the DrawMap web
 page (`DrawMap/data/maine/`, listed in its `files.json`), so both sites always show the same data:
 update the data there only. The phone downloads the .shp and .shx files (about 70 MB for Maine), so
-Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece at a time.
+Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece at a time. The
+street names for the labels come from a small names file, `ME_E911ROADS.labels` (about 0.8 MB),
+written by the Windows DrawMap, so the 70 MB roads .dbf file is not downloaded.
 
 Phones cannot open folders. On a computer, **Tools → Open Folder…** opens your own folder of Shape files
 as in the DrawMap web page.
