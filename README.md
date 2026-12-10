@@ -23,7 +23,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
 | Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
-| Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
+| Help | **Tools ▾** → **How to use DrawMap Phone** |
 
 - Find Street (on the **Tools** menu): type a street name, or part of one, and tap **Find**. One match zooms straight to it; several are listed, and a tap on a row zooms there. The
   street is highlighted in yellow until the next Find.
@@ -45,8 +45,8 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
-Find Route; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Manage Bookmarks, Manage Markups;
-Open Folder and the help; and ID. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
+Find Route, Show my location; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Manage Bookmarks,
+Manage Markups; the help; and ID. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
 Street names are shown along the roads, in black, when you zoom in to 500 feet to the inch on
@@ -74,7 +74,7 @@ Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece
 street names for the labels come from a small names file, `ME_E911ROADS.labels` (about 0.8 MB),
 written by the Windows DrawMap, so the 70 MB roads .dbf file is not downloaded.
 
-Phones cannot open folders. On a computer, **Tools → Open Folder…** opens your own folder of Shape files
+Phones cannot open folders. On a computer, **Open Folder…** on the start page opens your own folder of Shape files
 as in the DrawMap web page.
 
 ## Testing on this computer

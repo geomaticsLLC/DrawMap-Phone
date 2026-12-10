@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=24';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=24';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=24';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=24';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=25';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=25';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=25';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=25';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -54,7 +54,7 @@ const HELP_TEXT =
   '  Manage Markups: your own points and lines with a text, drawn in magenta.  New… asks Point or Line and the text; ' +
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
-  '  Open Folder (computers only), and this help.\n' +
+  '  How to use DrawMap Phone: this help.\n' +
   '  ID: then tap near a road or a point to see its record.  Choose ID again to stop.';
 
 const $ = (id) => document.getElementById(id);
@@ -63,7 +63,7 @@ const ctx = canvas.getContext('2d');
 const ui = {
   full: $('btnFull'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'), zoomWindow: $('btnZoomWindow'), drag: $('btnDrag'),
   prev: $('btnPrev'), next: $('btnNext'),
-  id: $('btnId'), measure: $('btnMeasure'), open: $('btnOpen'), zoomLabel: $('zoomLabel'),
+  id: $('btnId'), measure: $('btnMeasure'), zoomLabel: $('zoomLabel'),
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'),
   route: $('btnRoute'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
@@ -74,7 +74,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=24', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=25', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1341,7 +1341,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=24', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=25', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2479,7 +2479,7 @@ function drawMyLocation() {
 }
 $('btnLocate').onclick = showMyLocation;
 $('btnLocateMenu').onclick = () => { closeToolsMenu(); showMyLocation(); };
-// ---- Tools: the drop-down list of Find, Route, Measure, Bookmarks, Open Folder and the help ----
+// ---- Tools: the drop-down list of Find, Route, Measure, Bookmarks, Markups and the help ----
 function openToolsMenu() {
   closeBookmarkMenu();
   ui.toolsMenu.hidden = false;
@@ -2537,7 +2537,6 @@ async function chooseFolder() {
     $('folderInput').click();
   }
 }
-ui.open.onclick = () => { closeToolsMenu(); chooseFolder(); };
 $('btnStartOpen').onclick = chooseFolder;
 $('folderInput').onchange = (e) => {
   if (e.target.files.length > 0) openFolder(folderFromFileList(e.target.files));
@@ -2568,7 +2567,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=24');
+    const m = await import('./testhooks.js?v=25');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
