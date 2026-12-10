@@ -21,6 +21,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Measure distances | **Tools ▾** → **Measure Distance**, then tap the points one after another (feet and miles). Tap **Done** to finish. |
 | Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
 | Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
+| Open Street View here | **Tools ▾** → **Launch Street View**: Google Street View opens at the center of the map, on the street photo nearest that point. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
 
@@ -40,7 +41,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
-Find Route; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Bookmarks;
+Find Route; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Launch Street View, Bookmarks;
 Open Folder and the help; and ID. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 

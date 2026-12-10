@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=15';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=15';
-import { geodeticDistance } from './geo.js?v=15';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=15';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=16';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=16';
+import { geodeticDistance } from './geo.js?v=16';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=16';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -47,6 +47,7 @@ const HELP_TEXT =
   '  Measure Distance: tap the points one after another; the distances are listed in feet and miles.  Tap Done to finish.\n' +
   '  Measure Area: tap the corners of an area; it is shaded and its area is shown in square feet, acres and square miles.  Tap Done to finish.\n' +
   '  Launch Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
+  '  Launch Street View: opens Google Street View at the center of the map (the nearest street photo).\n' +
   '  Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
   'Bookmarks are kept in this browser on this phone.\n' +
   '  Open Folder (computers only), and this help.\n' +
@@ -62,14 +63,14 @@ const ui = {
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'),
   route: $('btnRoute'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
-  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'),
+  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'), streetView: $('btnStreetView'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=15', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=16', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -377,7 +378,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.google, ui.route, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.google, ui.streetView, ui.route, ...ui.pans]) b.disabled = !loaded;
   for (const b of ui.findItems.children) b.disabled = !loaded;
   recordView();
   updateHistoryButtons();
@@ -1322,7 +1323,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=15', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=16', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2168,6 +2169,19 @@ ui.google.onclick = () => {
   closeToolsMenu();
   window.open(googleMapUrl(), '_blank', 'noopener');
 };
+/**
+ * Street View: Google Street View at the center of this view.  Google shows the street photo
+ * nearest that point (Google's Maps URLs, map_action=pano); where there is none close by, Google
+ * says so or shows its map.
+ */
+function streetViewUrl() {
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${centerLat.toFixed(6)},${centerLon.toFixed(6)}`;
+}
+ui.streetView.onclick = () => {
+  if (!data) return;
+  closeToolsMenu();
+  window.open(streetViewUrl(), '_blank', 'noopener');
+};
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('#toolsWrap')) return;
   if (!ui.toolsMenu.hidden) closeToolsMenu();
@@ -2219,7 +2233,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=15');
+    const m = await import('./testhooks.js?v=16');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
