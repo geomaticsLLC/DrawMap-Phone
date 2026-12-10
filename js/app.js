@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=22';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=22';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=22';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=22';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=23';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=23';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=23';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=23';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -37,6 +37,8 @@ const HELP_TEXT =
   'Window: drag a box over the area to zoom to it.\n' +
   'Drag: turns the other tools off, so a finger on the map only moves it; tap Drag again to stop.\n' +
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
+  'Show my location (the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
+  'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
   'Tools ▾ opens a list:\n' +
   '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
   '  Find Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed in miles.  ' +
@@ -47,7 +49,6 @@ const HELP_TEXT =
   '  Measure Distance: tap the points one after another; the distances are listed in feet and miles.  Tap Done to finish.\n' +
   '  Measure Area: tap the corners of an area; it is shaded and its area is shown in square feet, acres and square miles.  Tap Done to finish.\n' +
   '  Launch Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
-  '  Launch Street View: opens Google Street View at the center of the map (the nearest street photo).\n' +
   '  Manage Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
   'Bookmarks are kept in this browser on this phone.\n' +
   '  Manage Markups: your own points and lines with a text, drawn in magenta.  New… asks Point or Line and the text; ' +
@@ -66,14 +67,14 @@ const ui = {
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'),
   route: $('btnRoute'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
-  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'), streetView: $('btnStreetView'),
+  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=22', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=23', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -126,6 +127,7 @@ let measureArea = false;              // True: measureMode is the Area tool (it 
 const MEASURE_LINE_COLOR = 'rgb(0,100,0)';         // Dark green.
 const MEASURE_BAND_COLOR = 'rgb(144,238,144)';     // Pale green.
 const AREA_FILL_COLOR = 'rgba(144,238,144,0.32)';  // Pale green, see-through.
+let myLocation = null;                // Show my location: {lat, lon, accuracy (m)} of the blue dot, or null.
 let goTo = null;                      // Lat, Lon: {lat, lon} of the pale yellow dot, or null.
 let lastLatText = '', lastLonText = '';
 let copyMode = false;                 // Copy Lat Lon: the next tap on the map copies its latitude and longitude.
@@ -384,7 +386,8 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.streetView, ui.route, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.route, ...ui.pans]) b.disabled = !loaded;
+  $('btnLocate').hidden = !loaded;
   for (const b of ui.findItems.children) b.disabled = !loaded;
   recordView();
   updateHistoryButtons();
@@ -516,6 +519,7 @@ function paint() {
   drawMeasureLine();          // Distance and Area.
   drawMarkups();              // Manage Markups.
   drawGoToDot();              // Lat, Lon.
+  drawMyLocation();           // Show my location.
   drawRoute();
   drawZoomWindow();
   if (!dragging) scheduleSaveLastView();
@@ -1336,7 +1340,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=22', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=23', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1882,6 +1886,7 @@ document.addEventListener('keydown', (e) => {
   else if (routeMode || routeLegs.length || routeStart || !ui.routeBox.hidden) { setRouteMode(false); clearRoute(); }
   else if (found) clearFound();
   else if (goTo) { goTo = null; invalidate(); }          // Lat, Lon dot.
+  else if (myLocation) { myLocation = null; invalidate(); }   // Show my location dot.
   else return;
   e.preventDefault();
 });
@@ -2402,6 +2407,76 @@ function midwayAlong(pts) {
   return pts[0];
 }
 
+
+// ---- Show my location: the round button at the lower right ----
+// Asks the phone for its position (the browser asks the user's permission the first time), then
+// centers the map there with a blue dot and a pale circle for the accuracy.  If the map is zoomed
+// far out it zooms in to street level.  Another tap updates the position.
+const LOCATE_METERS_PER_PX = 1.5;      // Street level, per CSS pixel.
+let locating = false;
+
+function showMyLocation() {
+  if (!data || locating) return;
+  if (!navigator.geolocation || !window.isSecureContext) {
+    showMessage('Show my location', 'This browser cannot give your location to this page.');
+    return;
+  }
+  locating = true;
+  $('btnLocate').classList.add('busy');
+  setStatus('Finding your location…');
+  navigator.geolocation.getCurrentPosition((pos) => {
+    locating = false;
+    $('btnLocate').classList.remove('busy');
+    const lat = pos.coords.latitude, lon = pos.coords.longitude, accuracy = pos.coords.accuracy || 0;
+    const box = data.searchBox;
+    if (!(lon >= box.minX && lon <= box.maxX && lat >= box.minY && lat <= box.maxY)) {
+      myLocation = null;
+      invalidate();
+      setStatus(`Your location (Lat ${lat.toFixed(6)}  Lon ${lon.toFixed(6)}) is outside this map.`);
+      showMessage('Show my location', 'You are outside the area of this map, so the map was not moved.');
+      return;
+    }
+    myLocation = { lat, lon, accuracy };
+    centerLon = lon;
+    centerLat = lat;
+    computeTransform(W, H);
+    const now = metersPerPixel() * dpr;
+    setZoom(now > LOCATE_METERS_PER_PX * 2 ? zoomFactor * now / LOCATE_METERS_PER_PX : zoomFactor);
+    setStatus(`Your location:  Lat ${lat.toFixed(6)}  Lon ${lon.toFixed(6)}  (within about ${Math.round(accuracy / 0.3048).toLocaleString()} ft)`);
+  }, (err) => {
+    locating = false;
+    $('btnLocate').classList.remove('busy');
+    setStatus('Your location was not found.');
+    showMessage('Show my location', err.code === 1
+      ? 'This page may not use your location.  To allow it, turn on Location for this site in the browser settings (and Location Services for the browser in the phone settings).'
+      : err.code === 3 ? 'The phone did not find your location in time.  Try again, outdoors if you can.'
+        : 'The phone could not find your location: ' + err.message);
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+}
+
+function drawMyLocation() {
+  if (!myLocation) return;
+  const s = toScreen(myLocation.lon, myLocation.lat), x = s.x + dragOffset.x, y = s.y + dragOffset.y;
+  const mpp = metersPerPixel(), r = 7 * dpr;
+  const ra = mpp > 0 ? myLocation.accuracy / mpp : 0;      // The accuracy circle, in device pixels.
+  if (ra > r) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, ra, ra, 0, 0, 2 * Math.PI);
+    ctx.fillStyle = 'rgba(30,120,255,0.15)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(30,120,255,0.5)';
+    ctx.lineWidth = dpr;
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.ellipse(x, y, r, r, 0, 0, 2 * Math.PI);
+  ctx.fillStyle = 'rgb(30,120,255)';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2.5 * dpr;
+  ctx.stroke();
+}
+$('btnLocate').onclick = showMyLocation;
 // ---- Tools: the drop-down list of Find, Route, Measure, Bookmarks, Open Folder and the help ----
 function openToolsMenu() {
   closeBookmarkMenu();
@@ -2439,19 +2514,6 @@ ui.google.onclick = () => {
   if (!data) return;
   closeToolsMenu();
   window.open(googleMapUrl(), '_blank', 'noopener');
-};
-/**
- * Street View: Google Street View at the center of this view.  Google shows the street photo
- * nearest that point (Google's Maps URLs, map_action=pano); where there is none close by, Google
- * says so or shows its map.
- */
-function streetViewUrl() {
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${centerLat.toFixed(6)},${centerLon.toFixed(6)}`;
-}
-ui.streetView.onclick = () => {
-  if (!data) return;
-  closeToolsMenu();
-  window.open(streetViewUrl(), '_blank', 'noopener');
 };
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('#toolsWrap')) return;
@@ -2504,7 +2566,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=22');
+    const m = await import('./testhooks.js?v=23');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

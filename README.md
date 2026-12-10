@@ -14,6 +14,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Show the whole map | **Full** |
 | Zoom to an area | **Window**, then drag a box over the area. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
+| Show where you are | The round button at the lower right (above the zoom box): the map centers on your location with a blue dot, zooming in to street level if the map is zoomed far out. The pale circle around the dot shows how accurate the location is. The browser asks once whether the page may use your location; the location stays on the phone. If you are outside the map's area, the map is not moved. Tap the button again to update. |
 | See a feature's record | **Tools ▾** → **ID** (at the bottom of the list), then tap near a road or a point. Choose **ID** again to stop. You can still drag the map in ID mode. |
 | Fastest route | **Tools ▾** → **Find Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. Tap **Done** to finish; **✕** removes the route. |
 | Go to a latitude and longitude | **Tools ▾** → **Go to Lat Lon…**, type them and tap **Go to**: the map centers there with a yellow dot. Latitude up to 45 and longitude 65 to 72 west (the minus sign may be left out). **Remove dot** in the same box removes it. |
@@ -21,7 +22,6 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Measure distances | **Tools ▾** → **Measure Distance**, then tap the points one after another. Each segment shows its bearing and distance, for example `Segment 1, N 45.7388 E, 1,089 ft (0.21 mi.)`, and the running total. Tap **Done** to finish. |
 | Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
 | Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
-| Open Street View here | **Tools ▾** → **Launch Street View**: Google Street View opens at the center of the map, on the street photo nearest that point. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Open a folder (computers), help | **Tools ▾** → **Open Folder…** or **How to use DrawMap Phone** |
 
@@ -45,7 +45,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
-Find Route; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Launch Street View, Manage Bookmarks, Manage Markups;
+Find Route; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Manage Bookmarks, Manage Markups;
 Open Folder and the help; and ID. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
