@@ -29,9 +29,13 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
   street is highlighted in yellow until the next Find.
 - Find Intersection (on the **Tools** menu): type two street names separated by `&`, for example
   `MAIN ST & ELM`, to zoom to where they meet. One name lists every intersection on that street.
-- Bookmarks (on the **Tools** menu): **New…** saves the current map view under a name; tap a name
+- Manage Bookmarks (on the **Tools** menu): **New…** saves the current map view under a name; tap a name
   later to zoom back to it, or tap **✕** then **Delete?** to delete it. Bookmarks are kept between sessions, so they are still there the next time
   you open the page on the same phone and browser.
+- Manage Markups (on the **Tools** menu): your own points and lines, each with a text, drawn on the map in
+  magenta. **New…** asks Point or Line and the text; then tap the spot (a line: tap its points, then **Done**).
+  The latitude, longitude and map scale are saved with it. Tap a markup in the list to go back to it at that
+  scale; **Delete** removes the one picked. Markups are kept in this browser on this phone.
 - Copying a location from Google Maps: in the Google Maps app, touch and hold the spot. A pin
   drops and its latitude and longitude (for example `43.49260, -70.45340`) appear in the search
   box at the top; tap them in the panel below to copy them. On a computer, right-click the spot
@@ -41,7 +45,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
-Find Route; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Launch Street View, Bookmarks;
+Find Route; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Launch Street View, Manage Bookmarks, Manage Markups;
 Open Folder and the help; and ID. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
@@ -54,7 +58,7 @@ labels are left out, and a name is not repeated within about 3 inches. The layer
 Find Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
 It is downloaded the first time Find Route is chosen, not when the map opens.
 
-Bookmarks, the layers turned off in the legend and the last map view are kept in the phone's
+Bookmarks, markups, the layers turned off in the legend and the last map view are kept in the phone's
 browser, one set per data set. The map opens where you left it. They are not shared with the
 computer version or with other phones.
 
