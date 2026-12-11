@@ -222,6 +222,20 @@ body {
   background: #3b84d6; color: #fff; border: 0; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
 }
 #measureDone[hidden] { display: none; }
+/* End: under Done; turns Measure or Find Route off. */
+#measureEnd {
+  position: absolute; top: 60px; right: 8px; z-index: 5;
+  font: inherit; font-size: 16px; font-weight: 600; min-height: 44px; padding: 8px 18px;
+  background: #fff; color: #222; border: 1px solid #767676; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+}
+#measureEnd[hidden] { display: none; }
+/* Measure: the live distance or area to the + crosshair (or the mouse). */
+#measureLive {
+  position: absolute; left: 8px; top: 40px; z-index: 4; max-width: calc(100% - 100px); box-sizing: border-box;
+  background: #f0fff0; border: 1px solid #000; padding: 4px 6px; font-size: 14px;
+  white-space: pre-wrap; pointer-events: none;
+}
+#measureLive[hidden] { display: none; }
 #measureBox { width: min(330px, calc(100% - 16px)); font-size: 14px; }
 /* Route: the distance, time and turn list, under the prompt; X removes the route. */
 #routeBox {

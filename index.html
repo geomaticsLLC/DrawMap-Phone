@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>DrawMap Phone</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css?v=25">
+  <link rel="stylesheet" href="css/app.css?v=26">
 </head>
 <body>
   <div id="toolbar" role="toolbar" aria-label="Map tools">
@@ -53,8 +53,10 @@
     <button id="btnLocate" type="button" aria-label="Show my location" title="Show my location" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg></button>
     <div id="zoomLabel" aria-live="polite" title="Map scale: 1x shows the whole map frame"></div>
     <div id="prompt" hidden></div>
-    <button id="measureDone" hidden>Done</button>
+    <button id="measureDone" hidden title="Finish this measurement or route; the tool stays on">Done</button>
+    <button id="measureEnd" hidden title="Turn Measure or Find Route off">End</button>
     <textarea id="measureBox" readonly hidden tabindex="-1"></textarea>
+    <div id="measureLive" hidden></div>
     <!-- Manage Markups: the list, with New and Delete. -->
     <div id="mkPanel" hidden>
       <div class="mkHead"><span>Manage Markups</span><button type="button" id="mkClose" aria-label="Close">&#10005;</button></div>
@@ -100,7 +102,7 @@
       <h2 id="recordTitle"></h2>
       <div id="recordInfo"></div>
       <div class="tableWrap"><table id="recordTable"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody></tbody></table></div>
-      <div class="buttons"><button type="button" id="recordCopy">Copy</button><button value="close" autofocus>Close</button></div>
+      <div class="buttons"><button type="button" id="recordCopy">Copy</button><button value="cancel" title="Close and turn ID off">Cancel</button><button value="close" autofocus title="Close; ID stays on for the next tap">Close</button></div>
     </form>
   </dialog>
 
@@ -162,6 +164,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=25"></script>
+  <script type="module" src="js/app.js?v=26"></script>
 </body>
 </html>

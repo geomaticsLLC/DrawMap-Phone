@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=25';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=25';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=25';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=25';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=26';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=26';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=26';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=26';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -22,9 +22,11 @@ const OVERSCAN = 0.5;
 const SCALEBAR_MAX_MM = 40;
 const NORTH_ARROW_MM = 14;
 const FEET_PER_MILE = 5280;
-const MEASURE_PROMPT = 'Tap successive points to measure distance.  Tap Done to finish.';
-const AREA_PROMPT = 'Tap the corners of the area.  Tap Done to finish.';
-const ZOOM_PROMPT_1 = 'Drag a box over the area to show.';
+const MEASURE_PROMPT = 'Measure Distance: tap the points one after another.  Done finishes a measurement; End stops measuring.';
+const AREA_PROMPT = 'Measure Area: tap the corners.  Done finishes the area; End stops measuring.';
+const MEASURE_DONE_PROMPT = 'Measure Distance: tap to start a new measurement, or End to stop.';
+const AREA_DONE_PROMPT = 'Measure Area: tap to start a new area, or End to stop.';
+const ZOOM_PROMPT_1 = 'Drag a box over the area to show.  Tap Window again to stop.';
 const ZOOM_PROMPT_2 = 'Drag to the opposite corner and let go.';
 const DRAG_PROMPT = 'Drag the map with one finger.';
 const ID_PROMPT = 'Tap near a symbol to see its record (tap ID again to stop)';
@@ -43,11 +45,16 @@ const HELP_TEXT =
   '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
   '  Find Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed in miles.  ' +
   'Each further tap adds a leg, listed after a line with the running total.  ' +
-  'Tap Done to finish; ✕ removes the route.  The road network (about 31 MB) is downloaded the first time.\n' +
+  'Done finishes the route (the next tap starts a new one); End stops Find Route; ✕ removes the route.  ' +
+  'The road network (about 31 MB) is downloaded the first time.\n' +
   '  Go to Lat Lon: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
-  '  Copy Lat Lon: then tap a spot on the map; its latitude and longitude are copied (to paste into Go to Lat Lon or Google Maps).\n' +
-  '  Measure Distance: tap the points one after another; the distances are listed in feet and miles.  Tap Done to finish.\n' +
-  '  Measure Area: tap the corners of an area; it is shaded and its area is shown in square feet, acres and square miles.  Tap Done to finish.\n' +
+  '  Copy Lat Lon: then tap a spot on the map; its latitude and longitude are copied (to paste into Go to Lat Lon or Google Maps).  ' +
+  'It stays on for the next tap; choose it again to stop.\n' +
+  '  Measure Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
+  'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
+  'Done finishes a measurement (the next tap starts a new one); End stops measuring.\n' +
+  '  Measure Area: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
+  'The green box shows them with the crosshair as the next corner.  Done finishes the area; End stops measuring.\n' +
   '  Launch Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
   '  Manage Bookmarks: New… saves the map view on the screen under a name; tap a name to go back to it.  ' +
   'Bookmarks are kept in this browser on this phone.\n' +
@@ -55,7 +62,8 @@ const HELP_TEXT =
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
   '  How to use DrawMap Phone: this help.\n' +
-  '  ID: then tap near a road or a point to see its record.  Choose ID again to stop.';
+  '  ID: then tap near a road or a point to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
+  'Choosing a tool turns the other tools off; zooming, moving the map, Prev and Next do not.';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('map');
@@ -65,7 +73,8 @@ const ui = {
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), measure: $('btnMeasure'), zoomLabel: $('zoomLabel'),
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'),
-  tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'),
+  tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'), measureEnd: $('measureEnd'),
+  measureLive: $('measureLive'),
   route: $('btnRoute'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
   area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'),
   pans: [...document.querySelectorAll('[data-pan]')],
@@ -74,7 +83,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=25', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=26', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -124,6 +133,7 @@ let idMode = false, idBusy = false;
 let measureMode = false, measurePoints = [], measureTotalFeet = 0;
 let measureMouse = null;              // Distance, Area: mouse position for the rubber-band line (a mouse only), or null.
 let measureArea = false;              // True: measureMode is the Area tool (it shares Distance's mode).
+let measureFinished = false;          // Done was tapped: the measurement stays shown; the next tap starts a new one.
 const MEASURE_LINE_COLOR = 'rgb(0,100,0)';         // Dark green.
 const MEASURE_BAND_COLOR = 'rgb(144,238,144)';     // Pale green.
 const AREA_FILL_COLOR = 'rgba(144,238,144,0.32)';  // Pale green, see-through.
@@ -131,7 +141,7 @@ let myLocation = null;                // Show my location: {lat, lon, accuracy (
 let goTo = null;                      // Lat, Lon: {lat, lon} of the pale yellow dot, or null.
 let lastLatText = '', lastLonText = '';
 let copyMode = false;                 // Copy Lat Lon: the next tap on the map copies its latitude and longitude.
-const COPY_PROMPT = 'Copy Lat Lon: tap a spot on the map to copy its latitude and longitude.  Tap Copy Lat Lon again to cancel.';
+const COPY_PROMPT = 'Copy Lat Lon: tap a spot on the map to copy its latitude and longitude.  Choose Copy Lat Lon again to stop.';
 let dragMode = false;
 let lookups = [];                                         // Find items: [{layerIndex, label, fields, search, built, lastText}].
 // Route tool: the road network is loaded by its own worker (routeworker.js) the first time Route
@@ -838,6 +848,7 @@ function clearFound() {
 }
 
 function drawMeasureLine() {
+  updateMeasureLive();
   if (!measureMode || measurePoints.length === 0) return;
   const pts = measurePoints.map((m) => {
     const s = toScreen(m.lon, m.lat);
@@ -845,14 +856,15 @@ function drawMeasureLine() {
   });
   ctx.lineWidth = 2 * dpr;
   ctx.lineJoin = 'miter';
-  if (measureArea) drawAreaShape(pts);
-  // Rubber band (with a mouse): pale green from the last point to the mouse.
-  if (measureMouse && !dragging) {
+  const cur = measureCursor();
+  if (measureArea) drawAreaShape(pts, cur);
+  // Rubber band: pale green from the last point to the mouse or the center crosshair.
+  if (cur) {
     const last = pts[pts.length - 1];
     ctx.strokeStyle = MEASURE_BAND_COLOR;
     ctx.beginPath();
     ctx.moveTo(last.x, last.y);
-    ctx.lineTo(measureMouse.x, measureMouse.y);
+    ctx.lineTo(cur.x, cur.y);
     ctx.stroke();
   }
   ctx.strokeStyle = MEASURE_LINE_COLOR;
@@ -870,15 +882,75 @@ function drawMeasureLine() {
     ctx.fill();
     ctx.stroke();
   }
+  if (cur && cur.crosshair) drawCrosshair(cur);
 }
 
 /**
- * Area: the shading (pale green; with a mouse, the mouse is the next corner) and the dashed pale
- * green line that closes the polygon: from the mouse, or from the last corner, to the first corner.
+ * The next point of Distance or Area, on the screen: the mouse (when there is one on the map and
+ * the map is not being dragged), else the + crosshair in the middle of the map; null when there is
+ * no point yet or the measurement is finished.  On a touch screen, dragging the map moves the map
+ * under the crosshair, so the live readout follows.
  */
-function drawAreaShape(pts) {
-  const haveMouse = measureMouse && !dragging;
-  const shape = haveMouse ? [...pts, measureMouse] : pts;
+function measureCursor() {
+  if (!measureMode || measureFinished || measurePoints.length === 0 || mapScale <= 0) return null;
+  if (measureMouse) return dragging ? null : measureMouse;
+  return { x: W / 2, y: H / 2, crosshair: true };
+}
+
+/** The ground point under measureCursor() (the map may be offset by a drag in progress). */
+function measureCursorLatLon(cur) {
+  return screenToLatLon({ x: cur.x - dragOffset.x, y: cur.y - dragOffset.y });
+}
+
+/** The + crosshair in the middle of the map: black with a white edge, so it shows on any map. */
+function drawCrosshair(c) {
+  const arm = 12 * dpr;
+  ctx.lineCap = 'butt';
+  for (const [color, width] of [['#fff', 4 * dpr], ['#000', 1.5 * dpr]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(c.x - arm, c.y);
+    ctx.lineTo(c.x + arm, c.y);
+    ctx.moveTo(c.x, c.y - arm);
+    ctx.lineTo(c.x, c.y + arm);
+    ctx.stroke();
+  }
+}
+
+/**
+ * The live readout (pale green box): Distance: the bearing and distance from the last tapped point
+ * to the mouse or crosshair, and the total with it.  Area (from the 2nd corner on): the perimeter
+ * and area with the mouse or crosshair as the next corner.
+ */
+function updateMeasureLive() {
+  const cur = measureCursor();
+  if (!cur || measurePoints.length < (measureArea ? 2 : 1)) {
+    ui.measureLive.hidden = true;
+    return;
+  }
+  const m = measureCursorLatLon(cur);
+  const to = cur.crosshair ? 'crosshair' : 'cursor';
+  if (measureArea) {
+    ui.measureLive.textContent = `With ${to}:  ` + areaLine([...measurePoints, m]);
+  } else {
+    const a = measurePoints[measurePoints.length - 1];
+    const feet = geodeticDistance(a.lat, a.lon, m.lat, m.lon) / 0.3048;
+    const bearing = feet > 0 ? quadrantBearing(geodeticAzimuth(a.lat, a.lon, m.lat, m.lon)) : '-';
+    ui.measureLive.textContent = `To ${to}:  ${bearing}, ${feetAndMiles(feet)}    Total:  ${feetAndMiles(measureTotalFeet + feet)}`;
+  }
+  const above = ui.measureBox.hidden ? ui.prompt : ui.measureBox;
+  ui.measureLive.style.top = (above.offsetTop + above.offsetHeight + 8) + 'px';
+  ui.measureLive.hidden = false;
+}
+
+/**
+ * Area: the shading (pale green; cur, the mouse or crosshair, is the next corner) and the dashed
+ * pale green line that closes the polygon: from cur, or from the last corner, to the first corner.
+ */
+function drawAreaShape(pts, cur) {
+  const haveMouse = !!cur;
+  const shape = haveMouse ? [...pts, cur] : pts;
   if (shape.length >= 3) {
     ctx.fillStyle = AREA_FILL_COLOR;
     ctx.beginPath();
@@ -886,7 +958,7 @@ function drawAreaShape(pts) {
     ctx.closePath();
     ctx.fill();
   }
-  const from = haveMouse && pts.length >= 2 ? measureMouse : !haveMouse && pts.length >= 3 ? pts[pts.length - 1] : null;
+  const from = haveMouse && pts.length >= 2 ? cur : !haveMouse && pts.length >= 3 ? pts[pts.length - 1] : null;
   if (from) {
     ctx.strokeStyle = MEASURE_BAND_COLOR;
     ctx.setLineDash([6 * dpr, 4 * dpr]);
@@ -1150,13 +1222,27 @@ function setMeasureMode(on) {
   ui.measure.setAttribute('aria-pressed', String(on && !measureArea));
   ui.area.setAttribute('aria-pressed', String(on && measureArea));
   ui.measureDone.hidden = !(measureMode || routeMode);
-  measurePoints = [];
-  measureTotalFeet = 0;
+  ui.measureEnd.hidden = !(measureMode || routeMode);
   measureMouse = null;
-  ui.measureBox.value = '';
-  ui.measureBox.hidden = true;
+  clearMeasurement();
   showPrompt(on ? (measureArea ? AREA_PROMPT : MEASURE_PROMPT) : '');
   setCursor();
+  invalidate();
+}
+
+function clearMeasurement() {
+  measurePoints = [];
+  measureTotalFeet = 0;
+  measureFinished = false;
+  ui.measureBox.value = '';
+  ui.measureBox.hidden = true;
+}
+
+/** Done (or a right-click): finish this measurement; it stays shown, the tool stays on, and the next tap starts a new one. */
+function finishMeasurement() {
+  if (!measureMode || measurePoints.length === 0 || measureFinished) return;
+  measureFinished = true;
+  showPrompt(measureArea ? AREA_DONE_PROMPT : MEASURE_DONE_PROMPT);
   invalidate();
 }
 
@@ -1181,13 +1267,29 @@ function feetAndMiles(feet) {
   return `${Math.round(feet).toLocaleString()} ft (${mi} mi.)`;
 }
 
-/** Area: the number of corners and the area of the tapped corners in sq ft, acres and sq mi. */
+/** Area: the number of corners, the closed perimeter and the area of the tapped corners. */
 function showAreaText() {
   if (measurePoints.length < 3) { ui.measureBox.hidden = true; return; }
-  const sqFt = polygonAreaSqMeters(measurePoints) / 0.09290304;
-  ui.measureBox.value = `Corners: ${measurePoints.length}    Area:  ${areaText(sqFt)}`;
+  ui.measureBox.value = areaLine(measurePoints);
   ui.measureBox.hidden = false;
   ui.measureBox.style.top = (ui.prompt.offsetTop + ui.prompt.offsetHeight + 8) + 'px';
+}
+
+/** "Corners: 4    Perimeter:  1,234 ft (0.23 mi.)    Area:  12,345 sq ft ..." for a closed polygon. */
+function areaLine(pts) {
+  const sqFt = polygonAreaSqMeters(pts) / 0.09290304;
+  return `Corners: ${pts.length}    Perimeter:  ${feetAndMiles(polygonPerimeterFeet(pts))}    Area:  ${areaText(sqFt)}`;
+}
+
+/** Geodetic perimeter of a closed polygon of {lat, lon} points, in feet. */
+function polygonPerimeterFeet(pts) {
+  if (pts.length < 2) return 0;
+  let meters = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    meters += geodeticDistance(a.lat, a.lon, b.lat, b.lon);
+  }
+  return meters / 0.3048;
 }
 
 /** Distance (area false) or Area (true) chosen in the Tools list: on, switch, or off. */
@@ -1247,10 +1349,9 @@ function latLonText(lat, lon) {
   return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
 }
 
-/** The tap of Copy Lat Lon: copy the point, mark it with the pale yellow dot and end the tool. */
+/** A tap of Copy Lat Lon: copy the point and mark it with the pale yellow dot (the tool stays on for the next tap). */
 function copyLatLonAt(p) {
   const ll = screenToLatLon(p), text = latLonText(ll.lat, ll.lon);
-  setCopyMode(false);
   goTo = { lat: ll.lat, lon: ll.lon };
   invalidate();
   const done = () => setStatus(`Copied:  ${text}`);
@@ -1285,6 +1386,10 @@ function goToLatLon(lat, lon) {
 
 function addMeasurePoint(p) {
   if (mapScale <= 0) return;
+  if (measureFinished) {                 // The first tap after Done starts a new measurement.
+    clearMeasurement();
+    showPrompt(measureArea ? AREA_PROMPT : MEASURE_PROMPT);
+  }
   const pt = screenToLatLon(p);
   measurePoints.push(pt);
   if (measureArea) {
@@ -1320,8 +1425,9 @@ function zoomWindowClick(button, p, minPx = 3 * dpr) {
     const ratio = Math.min(Math.max(1, W - 2 * m) / rectW, Math.max(1, H - 2 * m) / rectH);
     centerLon = (zoomCorner.lon + b.lon) / 2;
     centerLat = (zoomCorner.lat + b.lat) / 2;
-    // One box, then back to moving the map with a finger.
-    setZoomWindowMode(false);
+    // Window stays on for the next box (tap Window again to stop).
+    zoomCornerSet = false;
+    showPrompt(ZOOM_PROMPT_1);
     setZoom(zoomFactor * ratio);
   }
 }
@@ -1329,9 +1435,10 @@ function zoomWindowClick(button, p, minPx = 3 * dpr) {
 // ---- Route ----
 // Fastest route between two tapped points on the roads of ROADS_SHAPEFILE, read from the road
 // network file (.rgraph) that the Windows DrawMap builds.  The same search as the Windows DrawMap.
-const ROUTE_PROMPT_1 = 'Find Route: tap the START point.  Tap Done to finish.';
+const ROUTE_PROMPT_1 = 'Find Route: tap the START point.  End stops Find Route.';
 const ROUTE_PROMPT_2 = 'Find Route: now tap the END point.';
-const ROUTE_PROMPT_3 = 'Find Route: tap the NEXT point to extend the route.  Tap Done to finish.';
+const ROUTE_PROMPT_3 = 'Find Route: tap the NEXT point to extend the route.  Done finishes this route; End stops Find Route.';
+const ROUTE_PROMPT_DONE = 'Find Route: tap the START point of a new route, or End to stop.  ✕ removes the route.';
 const ROUTE_PROMPT_LOADING = 'Find Route: downloading the road network (about 31 MB)...';
 const ROUTE_COLOR = 'rgba(0,90,255,0.82)';
 const MAX_SNAP_FEET = 3281;           // 1,000 m, as in routeworker.js.
@@ -1341,7 +1448,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=25', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=26', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1421,8 +1528,19 @@ function setRouteMode(on) {
   routeExtending = false;               // A new Route starts a new route.
   ui.route.setAttribute('aria-pressed', String(on));
   ui.measureDone.hidden = !(measureMode || routeMode);
+  ui.measureEnd.hidden = !(measureMode || routeMode);
   showPrompt(on ? ROUTE_PROMPT_1 : '');
   setCursor();
+  positionRouteBox();
+  invalidate();
+}
+
+/** Done (or a right-click): finish this route; it stays drawn and listed, the tool stays on, and the next tap starts a new route. */
+function finishRoute() {
+  if (!routeMode || routeBusy) return;
+  routeStart = null;
+  routeExtending = false;
+  showPrompt(ROUTE_PROMPT_DONE);
   positionRouteBox();
   invalidate();
 }
@@ -1674,7 +1792,12 @@ function showRecord(sel, rec) {
   $('recordCopy').onclick = () => {
     navigator.clipboard.writeText(rec.fields.map((f) => `${f.name}\t${f.value}`).join('\n')).catch(() => {});
   };
-  $('recordDlg').showModal();
+  // Close keeps ID on for the next tap; Cancel (or Esc) ends ID.
+  const dlg = $('recordDlg');
+  dlg.oncancel = () => { dlg.returnValue = 'cancel'; };
+  dlg.onclose = () => { if (dlg.returnValue === 'cancel' && idMode) setIdMode(false); };
+  dlg.returnValue = '';
+  dlg.showModal();
 }
 
 function showMessage(title, text) {
@@ -1826,9 +1949,9 @@ canvas.addEventListener('pointerup', (e) => {
       lastTap = { t: e.timeStamp, x: p.x, y: p.y };
     }
   } else if (e.button === 2 && measureMode) {
-    setMeasureMode(false);              // Right-click ends measuring.
+    finishMeasurement();                // Right-click finishes the measurement, as Done.
   } else if (e.button === 2 && routeMode) {
-    setRouteMode(false);                // Right-click ends Route (the route stays on the map).
+    finishRoute();                      // Right-click finishes the route, as Done.
   }
 });
 canvas.addEventListener('pointercancel', (e) => { legendClick = -1; pointerEnd(e, true); });
@@ -1910,23 +2033,33 @@ ui.area.onclick = () => toggleMeasure(true);
 ui.latLon.onclick = askLatLon;
 ui.copyLatLon.onclick = () => { closeToolsMenu(); if (data) setCopyMode(!copyMode); };
 ui.route.onclick = () => { closeToolsMenu(); toggleRoute(); };
-// Done (on the map) ends Distance, Area or Route; the route stays on the map until its ✕ is tapped.
-ui.measureDone.onclick = () => { if (markupMode) { markupFinishLine(); return; } if (measureMode) setMeasureMode(false); if (routeMode) setRouteMode(false); };
+// Done (on the map) finishes the measurement or route and keeps the tool on (the next tap starts a
+// new one); End turns Distance, Area or Route off.  A route stays on the map until its ✕ is tapped.
+ui.measureDone.onclick = () => { if (markupMode) { markupFinishLine(); return; } if (measureMode) finishMeasurement(); if (routeMode) finishRoute(); };
+ui.measureEnd.onclick = () => { if (measureMode) setMeasureMode(false); if (routeMode) setRouteMode(false); };
 ui.routeClear.onclick = () => clearRoute();
 $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT); };
 
-// ID, Window and Drag stay on until a second tap on their own button, or a tap on any other
-// toolbar button or Tools item (opening the Tools or Bookmarks list keeps them on).
+// Choosing a tool (Window, Drag, or a tool in the Tools list) ends the other tools; its own tap
+// (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my location, Launch Google Map,
+// Manage Bookmarks (it only moves the map) and the help do not.
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || b === ui.tools || b === ui.bookmarks) return;
-  if (b !== ui.id && idMode) setIdMode(false);
-  if (b !== ui.zoomWindow && zoomWindowMode) setZoomWindowMode(false);
-  if (b !== ui.drag && dragMode) setDragMode(false);
-  if (b !== ui.copyLatLon && copyMode) setCopyMode(false);
-  // Route ends with ID, Measure, Window or Drag (zooming and panning keep it on).
-  if (routeMode && [ui.id, ui.measure, ui.zoomWindow, ui.drag].includes(b)) setRouteMode(false);
+  if (!b || b === ui.tools) return;
+  const notTools = [ui.google, ui.bookmarks, $('btnLocateMenu'), $('btnHelp')];
+  if (b === ui.zoomWindow || b === ui.drag || (b.closest('#toolsMenu') && !notTools.includes(b))) endOtherTools(b);
 });
+
+/** End every tool except keep's (the toolbar button or Tools item just chosen). */
+function endOtherTools(keep) {
+  if (idMode && keep !== ui.id) setIdMode(false);
+  if (dragMode && keep !== ui.drag) setDragMode(false);
+  if (zoomWindowMode && keep !== ui.zoomWindow) setZoomWindowMode(false);
+  if (measureMode && keep !== (measureArea ? ui.area : ui.measure)) setMeasureMode(false);
+  if (routeMode && keep !== ui.route) setRouteMode(false);
+  if (copyMode && keep !== ui.copyLatLon) setCopyMode(false);
+  if (markupMode && keep !== ui.markups) setMarkupMode(false);
+}
 
 // ---- Last view (restored at the next visit) ----
 /** The map area on the screen as [minLon, minLat, maxLon, maxLat], or null. */
@@ -2567,7 +2700,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=25');
+    const m = await import('./testhooks.js?v=26');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

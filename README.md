@@ -12,15 +12,15 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Move the map | Drag it with one finger. |
 | Zoom | Pinch with two fingers, double-tap to zoom in, or use **+** and **−**. |
 | Show the whole map | **Full** |
-| Zoom to an area | **Window**, then drag a box over the area. |
+| Zoom to an area | **Window**, then drag a box over the area. Window stays on for the next box; tap **Window** again to stop. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | Show where you are | **Tools ▾** → **Show my location**, or the round button with the target symbol at the lower right (above the zoom box): the map centers on your location with a blue dot, zooming in to street level if the map is zoomed far out. The pale circle around the dot shows how accurate the location is. The browser asks once whether the page may use your location; the location stays on the phone. If you are outside the map's area, the map is not moved. Tap the button again to update. |
-| See a feature's record | **Tools ▾** → **ID** (at the bottom of the list), then tap near a road or a point. Choose **ID** again to stop. You can still drag the map in ID mode. |
-| Fastest route | **Tools ▾** → **Find Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. Tap **Done** to finish; **✕** removes the route. |
+| See a feature's record | **Tools ▾** → **ID** (at the bottom of the list), then tap near a road or a point. **Close** keeps ID on for the next tap; **Cancel** in the record box, or choosing **ID** again, stops it. You can still drag the map in ID mode. |
+| Fastest route | **Tools ▾** → **Find Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. **Done** finishes the route and leaves it on the map; the next tap starts a new route. **End** turns Find Route off; **✕** removes the route. |
 | Go to a latitude and longitude | **Tools ▾** → **Go to Lat Lon…**, type them and tap **Go to**: the map centers there with a yellow dot. Latitude up to 45 and longitude 65 to 72 west (the minus sign may be left out). **Remove dot** in the same box removes it. |
-| Copy a latitude and longitude | **Tools ▾** → **Copy Lat Lon**, then tap a spot on the map: its latitude and longitude (for example `43.657012, -70.258134`) are copied, ready to paste into Go to Lat Lon or Google Maps, and the spot gets the yellow dot. Tap **Copy Lat Lon** again to cancel. |
-| Measure distances | **Tools ▾** → **Measure Distance**, then tap the points one after another. Each segment shows its bearing and distance, for example `Segment 1, N 45.7388 E, 1,089 ft (0.21 mi.)`, and the running total. Tap **Done** to finish. |
-| Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded and shown in square feet, acres and square miles. Tap **Done** to finish. |
+| Copy a latitude and longitude | **Tools ▾** → **Copy Lat Lon**, then tap a spot on the map: its latitude and longitude (for example `43.657012, -70.258134`) are copied, ready to paste into Go to Lat Lon or Google Maps, and the spot gets the yellow dot. Copy Lat Lon stays on for the next tap; choose it again to stop. |
+| Measure distances | **Tools ▾** → **Measure Distance**, then tap the points one after another. Each segment shows its bearing and distance, for example `Segment 1, N 45.7388 E, 1,089 ft (0.21 mi.)`, and the running total. A **+** crosshair marks the middle of the map: drag the map to put it on the next spot, and a pale green box shows the bearing and distance to it and the total with it. **Done** finishes the measurement and leaves it on the map; the next tap starts a new one. **End** turns Measure off. |
+| Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded, and its perimeter and area are shown in feet, square feet, acres and square miles; the pale green box shows them with the crosshair as the next corner. **Done** finishes the area; **End** turns Measure off. |
 | Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Help | **Tools ▾** → **How to use DrawMap Phone** |
@@ -46,7 +46,7 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
 Find Route, Show my location; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Manage Bookmarks,
-Manage Markups; the help; and ID. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
+Manage Markups; the help; and ID. Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
 Street names are shown along the roads, in black, when you zoom in to 500 feet to the inch on
