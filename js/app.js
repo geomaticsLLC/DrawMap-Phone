@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=29';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=29';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=29';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=29';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=30';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=30';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=30';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=30';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -86,7 +86,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=29', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=30', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -273,6 +273,7 @@ async function loadLayers(c) {
       layers: c.layers.map((lc) => ({
         name: lc.name, displayName: lc.displayName, files: lc.files,
         symbolType: lc.symbolType, symbolTypeGiven: lc.symbolTypeGiven, fill: lc.fill,
+        colorField: lc.colorField, colorRanges: lc.colorRanges,
       })),
     }, 'load');
   } catch (err) {
@@ -1111,7 +1112,8 @@ function drawNorthArrow(R) {
 /**
  * Legend at the lower left of R: the title LEGEND, then one row per layer (LAYER1 first) with a check
  * box (checked = the layer is drawn; a click on the row turns it off or on), its symbol, in its color and size, and the Shape file name.  Point layers show their symbol, line
- * layers a line, polygon layers an outlined square.  Returns the legend's right edge (0 if none).
+ * layers a line, polygon layers an outlined square.  A layer with COLOR_RANGES has its name and field, then
+ * a row for each range.  Returns the legend's right edge (0 if none).
  */
 const LEGEND_TITLE = 'LEGEND';
 function drawLegend(R) {
@@ -1123,15 +1125,21 @@ function drawLegend(R) {
   ctx.font = uiFont();
   ctx.textBaseline = 'middle';
   const textH = 15 * dpr;
-  const rows = cfg.layers.map((lc, k) => {
+  const rows = cfg.layers.flatMap((lc, k) => {
     const size = dotPixels(k);
-    return {
+    const row = {
+      k, first: true, hasSymbol: true,
       label: lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, ''),
       size, color: cssColor(lc.color), isLine: data.layers[k].isLine,
       polygon: /^POLYGON/.test(data.layers[k].shapeType), symbol: data.layers[k].symbolType,
       fill: lc.fill ? cssColor(lc.fill, lc.fillOpacity) : null,
       h: Math.max(textH, Math.min(size, 3 * textH)) + 2 * dpr,
     };
+    if (!lc.colorField) return [row];
+    const list = [{ ...row, label: `${row.label} (${lc.colorField})`, hasSymbol: false, h: textH + 2 * dpr }];
+    for (const g of lc.colorRanges) list.push({ ...row, first: false, label: g.label, color: cssColor(g.color) });
+    if (data.layers[k].otherPoints > 0) list.push({ ...row, first: false, label: 'other' });
+    return list;
   });
   const textW = Math.max(...rows.map((r) => ctx.measureText(r.label).width));
   ctx.font = uiFont(1, true);
@@ -1152,14 +1160,20 @@ function drawLegend(R) {
   ctx.fillText(LEGEND_TITLE, x0 + (boxW - titleW) / 2, y0 + pad + titleH / 2);
   ctx.font = uiFont();
   let y = y0 + pad + titleH;
-  rows.forEach((r, k) => {
+  rows.forEach((r) => {
     const cx = x0 + sx + sampleW / 2, cy = y + r.h / 2;
-    const visible = isLayerVisible(k);
-    legendRows.push({ x: x0, y, w: boxW, h: r.h });
-    drawCheckBox(Math.round(x0 + pad), Math.round(cy - checkW / 2), checkW, visible);
+    const visible = isLayerVisible(r.k);
+    if (r.first) {
+      legendRows.push({ x: x0, y, w: boxW, h: r.h });
+      drawCheckBox(Math.round(x0 + pad), Math.round(cy - checkW / 2), checkW, visible);
+    } else {
+      legendRows[r.k].h += r.h;                             // A click on a range's row is a click on its layer.
+    }
     ctx.fillStyle = r.color;
     ctx.strokeStyle = r.color;
-    if (r.polygon) {
+    if (!r.hasSymbol) {
+      // The first row of a layer with COLOR_RANGES: only its name.
+    } else if (r.polygon) {
       const s = Math.min(sampleW, textH) * 0.8;
       if (r.fill) {
         ctx.fillStyle = r.fill;
@@ -1460,7 +1474,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=29', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=30', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2876,7 +2890,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=29');
+    const m = await import('./testhooks.js?v=30');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
