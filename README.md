@@ -5,8 +5,9 @@ DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMap-Phone/?da
 It is the [DrawMap web page](https://github.com/geomaticsLLC/DrawMap) made for touch screens. It draws the
 same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Find Route).
 The point symbols (`LAYERn_SYMBOL_TYPE`) are `DOT`, `SQUARE`, `TRIANGLE`, `DIAMOND`, `CROSS` and `STAR`.
-Points can also be colored by the number in a .DBF field (`LAYERn_COLOR_FIELD` and `LAYERn_COLOR_RANGES`, described
-in the [DrawMap README](https://github.com/geomaticsLLC/DrawMap#points-colored-by-value-color_field)).
+Points, lines and polygons can also be colored by the value of a .DBF field (`LAYERn_COLOR_FIELD` with
+`LAYERn_COLOR_VALUES` or `LAYERn_COLOR_RANGES`, described
+in the [DrawMap README](https://github.com/geomaticsLLC/DrawMap#colors-by-value-color_field)).
 
 ## Using it
 
