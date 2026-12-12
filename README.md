@@ -4,6 +4,7 @@ DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMap-Phone/?da
 
 It is the [DrawMap web page](https://github.com/geomaticsLLC/DrawMap) made for touch screens. It draws the
 same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Find Route).
+The point symbols (`LAYERn_SYMBOL_TYPE`) are `DOT`, `SQUARE`, `TRIANGLE`, `DIAMOND`, `CROSS` and `STAR`.
 
 ## Using it
 
