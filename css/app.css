@@ -300,5 +300,8 @@ dialog .buttons button { min-height: 40px; font-size: 15px; }
 /* Show my location: a round button above the zoom box. */
 #btnLocate { position: absolute; right: 8px; bottom: 44px; width: 48px; height: 48px; border-radius: 50%; border: 1px solid #999; background: #fff; color: #1e78ff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; padding: 0; z-index: 4; }
 #btnLocate[hidden] { display: none; }
+/* Follow my location: solid blue while following, pale blue with a dashed edge while paused. */
+#btnLocate.follow { background: #1e78ff; border-color: #1e78ff; color: #fff; }
+#btnLocate.followPaused { background: #dbe9ff; border: 2px dashed #1e78ff; }
 #btnLocate.busy svg { animation: locatePulse 1s ease-in-out infinite; }
 @keyframes locatePulse { 50% { opacity: 0.3; } }

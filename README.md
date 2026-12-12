@@ -15,7 +15,8 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 | Zoom to an area | **Window**, then drag a box over the area. Window stays on for the next box; tap **Window** again to stop. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | Show where you are | **Tools ▾** → **Show my location**, or the round button with the target symbol at the lower right (above the zoom box): the map centers on your location with a blue dot, zooming in to street level if the map is zoomed far out. The pale circle around the dot shows how accurate the location is. The browser asks once whether the page may use your location; the location stays on the phone. If you are outside the map's area, the map is not moved. Tap the button again to update. |
-| See a feature's record | **Tools ▾** → **ID** (at the bottom of the list), then tap near a road or a point. **Close** keeps ID on for the next tap; **Cancel** in the record box, or choosing **ID** again, stops it. You can still drag the map in ID mode. |
+| Keep the map on you as you move | **Tools ▾** → **Follow my location**: every few seconds the map centers on your location, at the scale on the screen. The round button is blue while it follows. Dragging the map, or going to another place, pauses it (the button turns pale); tap the round button to follow again. Zooming does not pause it. Choose **Follow my location** again to stop. The screen stays on while following if the phone allows it; following stops while the phone is locked or another app is in front, and goes on when you come back. |
+| See a feature's record | **Tools ▾** → **ID** (near the bottom of the list), then tap near a road or a point. **Close** keeps ID on for the next tap; **Cancel** in the record box, or choosing **ID** again, stops it. You can still drag the map in ID mode. |
 | Fastest route | **Tools ▾** → **Find Route**, then tap the start point and the end point. The route is drawn and its streets are listed in miles. Each further tap adds a leg, listed after a line with the running total. **Done** finishes the route and leaves it on the map; the next tap starts a new route. **End** turns Find Route off; **✕** removes the route. |
 | Go to a latitude and longitude | **Tools ▾** → **Go to Lat Lon…**, type them and tap **Go to**: the map centers there with a yellow dot. Latitude up to 45 and longitude 65 to 72 west (the minus sign may be left out). **Remove dot** in the same box removes it. |
 | Copy a latitude and longitude | **Tools ▾** → **Copy Lat Lon**, then tap a spot on the map: its latitude and longitude (for example `43.657012, -70.258134`) are copied, ready to paste into Go to Lat Lon or Google Maps, and the spot gets the yellow dot. Copy Lat Lon stays on for the next tap; choose it again to stop. |
@@ -45,8 +46,8 @@ same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill c
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: Find Street, Find Intersection,
-Find Route, Show my location; Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Manage Bookmarks,
-Manage Markups; the help; and ID. Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Copy Lat Lon, Measure Distance, Measure Area,
+Find Route; Show my location, Follow my location, Go to Lat Lon, Copy Lat Lon, Measure Distance, Measure Area; Launch Google Map, Manage Bookmarks,
+Manage Markups; ID; and the help. Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Follow my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Follow my location, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
 Street names are shown along the roads, in black, when you zoom in to 500 feet to the inch on

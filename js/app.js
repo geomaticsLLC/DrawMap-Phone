@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=27';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=27';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=27';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=27';
+import { parseConfig, CONFIG_FILE_NAME, cssColor } from './config.js?v=28';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=28';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=28';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=28';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -41,6 +41,9 @@ const HELP_TEXT =
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   'Show my location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
   'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
+  'Follow my location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
+  'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
+  'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   'Tools ▾ opens a list:\n' +
   '  Find Street, Find Intersection: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
   '  Find Route: tap the start point, then the end point; the fastest route is drawn and its streets are listed in miles.  ' +
@@ -83,7 +86,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=27', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=28', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -297,6 +300,7 @@ async function loadLayers(c) {
 }
 
 function resetMap() {
+  stopFollow();
   setIdMode(false);
   setMeasureMode(false);
   setZoomWindowMode(false);
@@ -399,6 +403,7 @@ function setZoom(z) {
   for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.route, ...ui.pans]) b.disabled = !loaded;
   $('btnLocate').hidden = !loaded;
   $('btnLocateMenu').disabled = !loaded;
+  $('btnFollow').disabled = !loaded;
   for (const b of ui.findItems.children) b.disabled = !loaded;
   recordView();
   updateHistoryButtons();
@@ -516,6 +521,7 @@ function paint() {
   ctx.fillStyle = cssColor(background);
   ctx.fillRect(0, 0, W, H);
   if (!data || W < 2 || H < 2) return;
+  checkFollowMoved();          // Follow my location pauses when the map is moved.
 
   // Start a new background drawing if the view has changed (not while dragging: the overscan
   // margin is shown meanwhile, and the map is redrawn when the button is released).
@@ -1448,7 +1454,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=27', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=28', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1837,6 +1843,7 @@ function placeAt(ll, p, z) {
 function zoomAbout(p, z) {
   computeTransform(W, H);
   placeAt(screenToLatLon(p), p, z);
+  followZoomed();
   setZoom(zoomFactor);
 }
 
@@ -1859,6 +1866,7 @@ function movePinch() {
 function endPinch() {
   pinch = null;
   pinchEnded = touches.size > 0;         // The finger still down must not start a drag.
+  followZoomed();
   setZoom(zoomFactor);                   // Records the view and draws the map at the new scale.
 }
 
@@ -1936,7 +1944,10 @@ canvas.addEventListener('pointerup', (e) => {
     else if (e.button === 0 && zoomCornerSet) zoomWindowClick(2, p, mmPx(3));
   } else if (e.button === 0) {
     endDrag();
-    if (lastDragMoved) return;
+    if (lastDragMoved) {
+      if (following) setStatus('Following is paused.  Tap the round location button to follow again.');
+      return;
+    }
     if (measureMode) addMeasurePoint(p);
     else if (routeMode) routeClick(p);
     else if (copyMode) copyLatLonAt(p);
@@ -1994,6 +2005,7 @@ canvas.addEventListener('wheel', (e) => {
   const ll = screenToLatLon(eventPos(e));
   centerLon = ll.lon;
   centerLat = ll.lat;
+  followZoomed();
   setZoom(newZoom);
 }, { passive: false });
 
@@ -2010,6 +2022,7 @@ document.addEventListener('keydown', (e) => {
   else if (routeMode || routeLegs.length || routeStart || !ui.routeBox.hidden) { setRouteMode(false); clearRoute(); }
   else if (found) clearFound();
   else if (goTo) { goTo = null; invalidate(); }          // Lat, Lon dot.
+  else if (following) stopFollow();
   else if (myLocation) { myLocation = null; invalidate(); }   // Show my location dot.
   else return;
   e.preventDefault();
@@ -2041,12 +2054,12 @@ ui.routeClear.onclick = () => clearRoute();
 $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT); };
 
 // Choosing a tool (Window, Drag, or a tool in the Tools list) ends the other tools; its own tap
-// (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my location, Launch Google Map,
+// (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my location, Follow my location, Launch Google Map,
 // Manage Bookmarks (it only moves the map) and the help do not.
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || b === ui.tools) return;
-  const notTools = [ui.google, ui.bookmarks, $('btnLocateMenu'), $('btnHelp')];
+  const notTools = [ui.google, ui.bookmarks, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
   if (b === ui.zoomWindow || b === ui.drag || (b.closest('#toolsMenu') && !notTools.includes(b))) endOtherTools(b);
 });
 
@@ -2551,6 +2564,7 @@ let locating = false;
 
 function showMyLocation() {
   if (!data || locating) return;
+  if (following) { resumeFollow(); return; }
   if (!navigator.geolocation || !window.isSecureContext) {
     showMessage('Show my location', 'This browser cannot give your location to this page.');
     return;
@@ -2560,7 +2574,8 @@ function showMyLocation() {
   setStatus('Finding your location…');
   navigator.geolocation.getCurrentPosition((pos) => {
     locating = false;
-    $('btnLocate').classList.remove('busy');
+    showFollowState();
+    if (following) return;                                 // Follow my location was turned on meanwhile.
     const lat = pos.coords.latitude, lon = pos.coords.longitude, accuracy = pos.coords.accuracy || 0;
     const box = data.searchBox;
     if (!(lon >= box.minX && lon <= box.maxX && lat >= box.minY && lat <= box.maxY)) {
@@ -2579,13 +2594,18 @@ function showMyLocation() {
     setStatus(`Your location:  Lat ${lat.toFixed(6)}  Lon ${lon.toFixed(6)}  (within about ${Math.round(accuracy / 0.3048).toLocaleString()} ft)`);
   }, (err) => {
     locating = false;
-    $('btnLocate').classList.remove('busy');
+    showFollowState();
+    if (following) return;
     setStatus('Your location was not found.');
-    showMessage('Show my location', err.code === 1
-      ? 'This page may not use your location.  To allow it, turn on Location for this site in the browser settings (and Location Services for the browser in the phone settings).'
-      : err.code === 3 ? 'The phone did not find your location in time.  Try again, outdoors if you can.'
-        : 'The phone could not find your location: ' + err.message);
+    showMessage('Show my location', locationErrorText(err));
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+}
+
+function locationErrorText(err) {
+  return err.code === 1
+    ? 'This page may not use your location.  To allow it, turn on Location for this site in the browser settings (and Location Services for the browser in the phone settings).'
+    : err.code === 3 ? 'The phone did not find your location in time.  Try again, outdoors if you can.'
+      : 'The phone could not find your location: ' + err.message;
 }
 
 function drawMyLocation() {
@@ -2612,6 +2632,156 @@ function drawMyLocation() {
 }
 $('btnLocate').onclick = showMyLocation;
 $('btnLocateMenu').onclick = () => { closeToolsMenu(); showMyLocation(); };
+
+// ---- Follow my location: keeps the map centered on the phone as it moves ----
+// The browser reports each new position (watchPosition): the blue dot moves at once, and every
+// FOLLOW_MS the map is centered on it at the scale on the screen.  Anything that moves the map
+// elsewhere (a drag, Find, a bookmark...) pauses it, so the map does not jump back; the round button
+// resumes.  Zooming does not pause it.  The position is used only in this page; it is not sent.
+const FOLLOW_MS = 3000;
+const FOLLOW_MIN_METERS = 4;          // GPS wanders by a few feet when standing still: do not move the map for that.
+let following = false, followPaused = false;
+let followWatch = null, followTimer = 0;
+let followFix = null;                 // The last position inside the map {lat, lon}, or null.
+let followCenter = null;              // The map center Follow has set; another center means the map was moved.
+let wakeLock = null;                  // Keeps the screen on while following (if the browser can).
+
+function toggleFollow() {
+  if (!data) return;
+  if (following) { stopFollow(); setStatus('Follow my location is off.'); return; }
+  if (!navigator.geolocation || !window.isSecureContext) {
+    showMessage('Follow my location', 'This browser cannot give your location to this page.');
+    return;
+  }
+  following = true;
+  followPaused = false;
+  followFix = null;
+  followCenter = null;
+  setStatus('Finding your location…');
+  watchLocation();
+  followTimer = setInterval(followStep, FOLLOW_MS);
+  keepScreenOn();
+  showFollowState();
+}
+
+function stopFollow() {
+  if (!following) return;
+  following = false;
+  followPaused = false;
+  navigator.geolocation.clearWatch(followWatch);
+  clearInterval(followTimer);
+  if (wakeLock) wakeLock.release().catch(() => {});
+  wakeLock = null;
+  showFollowState();
+}
+
+function showFollowState() {
+  const b = $('btnLocate');
+  $('btnFollow').setAttribute('aria-pressed', String(following));
+  b.classList.toggle('follow', following && !followPaused);
+  b.classList.toggle('followPaused', following && followPaused);
+  b.classList.toggle('busy', locating || (following && !followFix));
+  b.title = following && followPaused ? 'Follow my location again' : 'Show my location';
+  b.setAttribute('aria-label', b.title);
+}
+
+function watchLocation() {
+  if (followWatch !== null) navigator.geolocation.clearWatch(followWatch);
+  followWatch = navigator.geolocation.watchPosition(followPosition, (err) => {
+    if (!following) return;
+    if (err.code !== 1) {                                  // No position for now: the phone keeps trying.
+      setStatus('Follow my location: waiting for the phone to find your location…');
+      return;
+    }
+    stopFollow();
+    setStatus('Your location was not found.');
+    showMessage('Follow my location', locationErrorText(err));
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 2000 });
+}
+
+function followPosition(pos) {
+  if (!following || !data) return;
+  const lat = pos.coords.latitude, lon = pos.coords.longitude, box = data.searchBox;
+  const first = !followFix;
+  if (!(lon >= box.minX && lon <= box.maxX && lat >= box.minY && lat <= box.maxY)) {
+    myLocation = null;
+    invalidate();
+    if (first) {
+      stopFollow();
+      showMessage('Follow my location', 'You are outside the area of this map, so the map was not moved.');
+    }
+    setStatus('Your location is outside this map.');
+    return;
+  }
+  followFix = { lat, lon };
+  myLocation = { lat, lon, accuracy: pos.coords.accuracy || 0 };
+  invalidate();
+  if (first) {
+    showFollowState();
+    if (!followPaused) setStatus('Following your location.  Drag the map to pause.');
+    followStep();
+  }
+}
+
+/** Center the map on the last position, unless it is paused, hardly moved, or a finger is on the map. */
+function followStep() {
+  if (!following || !data || !followFix || mapScale <= 0) return;
+  checkFollowMoved();
+  if (followPaused || dragging || pinch || touches.size > 0 || zoomCornerSet) return;
+  const meters = Math.hypot(followFix.lat - centerLat, (followFix.lon - centerLon) * cosLat) * 111320;
+  if (followCenter && meters < FOLLOW_MIN_METERS) return;
+  // One entry in the Prev list for the whole trip: the entry moves along with the map.
+  const v = viewHistory[viewIndex];
+  const same = v && followCenter && v.lon === followCenter.lon && v.lat === followCenter.lat;
+  centerLon = followFix.lon;
+  centerLat = followFix.lat;
+  followCenter = { lon: centerLon, lat: centerLat };
+  if (same) { v.lon = centerLon; v.lat = centerLat; } else recordView();
+  invalidate();
+}
+
+/** Pause if the map was moved away from the center set by followStep (called by each paint). */
+function checkFollowMoved() {
+  if (!following || followPaused || !followCenter || dragging || pinch) return;
+  if (centerLon === followCenter.lon && centerLat === followCenter.lat) return;
+  followPaused = true;
+  showFollowState();
+}
+
+/** After a pinch, double-tap or wheel zoom, which also shift the center: that is not a move. */
+function followZoomed() {
+  if (following && !followPaused && followCenter) followCenter = { lon: centerLon, lat: centerLat };
+}
+
+/** The round button (or Show my location) while following: center now, and go on following. */
+function resumeFollow() {
+  followPaused = false;
+  followCenter = null;
+  showFollowState();
+  setStatus(followFix ? 'Following your location.  Drag the map to pause.' : 'Finding your location…');
+  followStep();
+}
+
+/** Ask the phone not to turn its screen off: a page gets no positions while the phone is locked. */
+async function keepScreenOn() {
+  if (!navigator.wakeLock || wakeLock) return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (!following || wakeLock) { lock.release().catch(() => {}); return; }
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+  } catch { /* Not allowed now (e.g. battery saver): following works while the screen is on. */ }
+}
+
+// Back from another app or the lock screen: the browser has dropped the screen lock and may have
+// stopped reporting positions.
+document.addEventListener('visibilitychange', () => {
+  if (!following || document.visibilityState !== 'visible') return;
+  watchLocation();
+  keepScreenOn();
+});
+$('btnFollow').onclick = () => { closeToolsMenu(); toggleFollow(); };
+
 // ---- Tools: the drop-down list of Find, Route, Measure, Bookmarks, Markups and the help ----
 function openToolsMenu() {
   closeBookmarkMenu();
@@ -2700,7 +2870,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=27');
+    const m = await import('./testhooks.js?v=28');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
